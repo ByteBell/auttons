@@ -207,7 +207,7 @@ Issues and pull requests are welcome.
 
 ## License
 
-<!-- TODO: choose a license, for example Apache 2.0 or MIT -->
+MIT. See [LICENSE](LICENSE).
 
 ---
 

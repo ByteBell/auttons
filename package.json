@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "A harness that connects with your code and finds out what is not working",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "cli"
