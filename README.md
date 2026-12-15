@@ -1,16 +1,16 @@
-# testthrough
+# Code-first UI testing with Claude Code
 
 **Claude · Submission for Fable 5.2 Demo Day**
 
-testthrough reads a web app's code first, then tests its UI. Claude Code maps every page, button and form from the source, follows each one down to the API route and database call behind it, and only then opens a real browser to click through every flow. When something breaks, it walks back down that map and names the file and line that caused it.
+This tool reads a web app's code first, then tests its UI. Claude Code maps every page, button and form from the source, follows each one down to the API route and database call behind it, and only then opens a real browser to click through every flow. When something breaks, it walks back down that map and names the file and line that caused it.
 
 ```
 code ──► map of every element ──► real browser clicks every one ──► failure ──► back to the code: why, and where (file:line)
 ```
 
-It runs on **your own Claude Code**, on your machine, against your local build. Nothing about your code leaves your computer except what Claude Code itself sends.
+It runs on **your own Claude Code**, on your machine, against your local build. There is no account and no API key: if Claude Code works in your repository, this does too. Nothing about your code leaves your computer except what Claude Code itself sends.
 
-**Contents:** [Quick start](#quick-start) · [The problem](#the-problem-ui-testing-still-eats-developer-time) · [How it is different](#how-testthrough-is-different-code-first-then-the-ui) · [The words it uses](#the-words-testthrough-uses) · [Commands and options](#commands-and-options) · [The dashboard](#the-dashboard) · [ByteBell MCP](#the-bytebell-mcp-plumbline-code-graph) · [Many repositories](#across-many-repositories-the-coordinated-ui-change) · [How a run works](#how-a-run-works) · [Safety](#safety) · [Troubleshooting](#troubleshooting)
+**Contents:** [Quick start](#quick-start) · [The problem](#the-problem-ui-testing-still-eats-developer-time) · [How it is different](#how-it-is-different-code-first-then-the-ui) · [The words it uses](#the-words-it-uses) · [Commands and options](#commands-and-options) · [The dashboard](#the-dashboard) · [ByteBell MCP](#the-bytebell-mcp-plumbline-code-graph) · [Many repositories](#across-many-repositories-the-coordinated-ui-change) · [How a run works](#how-a-run-works) · [Safety](#safety) · [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -26,9 +26,7 @@ npm install -g @anthropic-ai/claude-code && claude    # sign in, then exit
 
 ```sh
 git clone https://github.com/ByteBell/auttons && cd auttons
-npm run server                                   # sign-up page at http://localhost:8787, get an API key there
 cd examples/buggy-app
-node ../../cli/bin/testthrough.js login <key>    # saves the key in ~/.testthrough
 node ../../cli/bin/testthrough.js run --headed   # watch Chrome find the bugs; the dashboard opens at http://localhost:4800
 node ../../cli/bin/testthrough.js trace --failed # why and where each one breaks
 ```
@@ -40,7 +38,6 @@ The three planted bugs: `GET /api/todos` returns 500 and the list crashes, the "
 ```sh
 cd your-app
 npm install -D testthrough
-npx testthrough login tt_live_...
 npx testthrough dashboard            # http://localhost:4800, then follow the four steps below
 ```
 
@@ -81,9 +78,9 @@ A coding agent such as Claude Code, Cursor or Copilot edits code and runs tests.
 
 Browser agents and screen-driven testers have the opposite problem: they start from the screen. They only find what is visible, wander, and stop at the symptom.
 
-## How testthrough is different: code first, then the UI
+## How it is different: code first, then the UI
 
-| | Browser or screen agent | Coding agent | **testthrough** |
+| | Browser or screen agent | Coding agent | **This tool** |
 |---|---|---|---|
 | Starts from | the rendered page | the diff | **the source code** |
 | Knows every element to test | no, only what it sees | no | **yes: a map built from the code, each element with a test ID** |
@@ -99,7 +96,7 @@ Reading the code first gives the browser session a checklist. It knows that the 
 
 ---
 
-## The words testthrough uses
+## The words it uses
 
 | You will see | What it means |
 |---|---|
@@ -111,7 +108,7 @@ Reading the code first gives the browser session a checklist. It knows that the 
 | **pass / fail / blocked / not run** | The element or flow worked; a bug was found on it; something before it stopped the test (for example no way to sign in); or nothing has tested it yet. |
 | **Evidence** | What proves a bug: the request and its status (`POST /api/memo → 500`), or the console error text. |
 
-All of these live in `.testthrough/` in your repository, which testthrough adds to `.gitignore`.
+All of these live in `.testthrough/` in your repository, which it adds to `.gitignore`.
 
 ---
 
@@ -123,9 +120,6 @@ testthrough <command> [options]
 
 | Command | What it does |
 |---|---|
-| `login <api-key>` | Saves your API key in `~/.testthrough/credentials.json`. Get a key on the sign-up page. |
-| `whoami` | Shows your account and how many runs are left this month. |
-| `rotate-key` | Revokes this key and saves a new one. |
 | `servers` | Reads the code and lists every server the app needs locally (frontend, backends, databases, queues), with the command that starts each one and the file:line where it found it. Picks free ports when the code's ports are taken. |
 | `data` | Reads the database schema from the production code: every table and column, each with the file:line that defines it. Checks those lines really name them, compares with the local database, and shows the rows. |
 | `map` | Builds only the flow map, `.testthrough/flowmap.json`. No browser. |
@@ -202,12 +196,8 @@ You rarely need one: servers, ports, start commands and the test account all com
 
 | Environment variable | Used for |
 |---|---|
-| `TESTTHROUGH_API_KEY` | The API key, instead of `login` (use this in CI) |
-| `TESTTHROUGH_API_URL` | A self-hosted key server |
 | `TESTTHROUGH_LOGIN_EMAIL`, `TESTTHROUGH_LOGIN_PASSWORD` | A test account you made yourself, kept out of the repo |
 | `PLUMBLINE_MCP_URL`, `PLUMBLINE_TOKEN`, `PLUMBLINE_REPO` | The ByteBell code graph, see below |
-
-Key server: `PORT` (8787), `TESTTHROUGH_DB` (server/data/testthrough.db), `TESTTHROUGH_MONTHLY_RUNS` (50).
 
 ---
 
@@ -234,7 +224,7 @@ Runs written to different folders (`--out graph`) can be compared side by side w
 
 [ByteBell](https://bytebell.ai) indexes a repository into a **code graph** called Plumbline. Every file, function, import, API route and the links between them become nodes and edges, versioned per commit. ByteBell serves that graph over **MCP** (the Model Context Protocol), the standard way to give Claude Code new tools. Once connected, Claude Code can ask questions like "which files call this route", "what does this handler depend on" or "which module owns checkout", and get exact answers with file and line, instead of grepping through thousands of files.
 
-### Why testthrough uses it
+### Why the map uses it
 
 Mapping a UI means following every button down to the code it runs. In a small repository Read, Grep and Glob do that well. Past a few thousand files they start to miss things:
 
@@ -242,12 +232,12 @@ Mapping a UI means following every button down to the code it runs. In a small r
 - the same name means different things in different packages of a monorepo;
 - the map session runs out of budget reading files before it has seen every page.
 
-The graph follows those links directly. testthrough still **confirms every reference against your local files** before it writes it into the map, so the map is never only as good as the index.
+The graph follows those links directly. The map session still **confirms every reference against your local files** before it writes it into the map, so the map is never only as good as the index.
 
-| Repository size | How testthrough maps it |
+| Repository size | How the map is built |
 |---|---|
 | Up to 2,500 files | Local search: Read, Grep and Glob in your checkout. No setup. |
-| Over 2,500 files | The ByteBell graph when it is configured, confirmed against local files. Without it, testthrough warns that local search will likely miss flows. |
+| Over 2,500 files | The ByteBell graph when it is configured, confirmed against local files. Without it, the run warns that local search will likely miss flows. |
 | Any size, `--graph-only` | Only the graph: Read, Grep and Glob are turned off. Use it to measure what the graph alone finds. |
 | **Over 10,000 files, or more than 5 repositories** | **The graph is required.** No session can read enough of the code to map it, and no single checkout holds all of it. See below. |
 
@@ -259,7 +249,7 @@ Now change one thing the UI depends on: rename a field, make a route paginated, 
 
 - **Nobody sees the whole change.** Each pull request is reviewed in its own repository, and each one looks correct on its own. The break only appears when they meet in the running UI.
 - **The links between repositories are not imports.** They are HTTP paths, gRPC methods, GraphQL fields, queue topics, string-named messages and versions of a shared package. Grep in one checkout cannot follow `fetch('/api/v2/invoices')` into a service that lives in another repository.
-- **One repository is "done" while another is not.** The frontend ships against a field the backend has not deployed yet, or still reads one the backend has just removed. That is a blank table, a spinner that never stops, or a 400 the UI never handles. These are exactly the bugs testthrough reports.
+- **One repository is "done" while another is not.** The frontend ships against a field the backend has not deployed yet, or still reads one the backend has just removed. That is a blank table, a spinner that never stops, or a 400 the UI never handles. These are exactly the bugs this tool reports.
 - **Coding agents work one checkout at a time.** Claude Code, Cursor and Copilot see the folder they were opened in. Asked to change a route, they update the callers they can see and miss the ones in the other five repositories.
 
 ### How the ByteBell graph handles it
@@ -271,7 +261,7 @@ ByteBell indexes all of the repositories into **one graph**, so a link between r
 3. **Every reference is checked before it is used.** Graph answers are treated as leads. Each `source`, `handler` and `backend` reference is confirmed against the verbatim lines (`the_receipts`), or a local read when the file is checked out, before it goes into the map. If they disagree, the local files win.
 4. **The browser is the final check.** Once the map says which repositories a flow crosses, a real browser uses the flow end to end. A coordinated change that landed in four repositories but not the fifth shows up as a failing request with the backend line that rejected it.
 
-So the graph tells Claude where to look across every repository, and testthrough checks both what the code says and what the UI does.
+So the graph tells Claude where to look across every repository, and the run checks both what the code says and what the UI does.
 
 ### Why Claude needs a verification layer past 10,000 files or 5 repositories
 
@@ -282,9 +272,9 @@ Claude Code is very good at reading code. It can only reason about the code it h
 - **Repositories are invisible.** Past one checkout, Grep has nothing to search. With 5 or more repositories, most of a UI flow runs in code the session cannot see at all.
 - **Guesses look like facts.** Without the code in front of it, a model fills the gap with a plausible file and line. In a test report, a wrong "where" is worse than none, because it sends a developer to the wrong team.
 
-The ByteBell graph fixes the first three problems by answering structural questions directly ("who serves this route", "what calls this handler", "which module owns this page") without reading thousands of files. testthrough fixes the fourth by accepting no reference it has not confirmed against the actual lines, and no behavior it has not seen in the browser. `testthrough tokens` shows the difference on every run: the tokens spent understanding the code, and the tokens the graph saved.
+The ByteBell graph fixes the first three problems by answering structural questions directly ("who serves this route", "what calls this handler", "which module owns this page") without reading thousands of files. This tool fixes the fourth by accepting no reference it has not confirmed against the actual lines, and no behavior it has not seen in the browser. `testthrough tokens` shows the difference on every run: the tokens spent understanding the code, and the tokens the graph saved.
 
-testthrough switches to the graph at 2,500 files, where local search starts to miss flows. Past 10,000 files or 5 repositories, it is the only way the map can be complete.
+The map switches to the graph at 2,500 files, where local search starts to miss flows. Past 10,000 files or 5 repositories, it is the only way the map can be complete.
 
 ### How to use it
 
@@ -307,7 +297,7 @@ You can keep the URL and repository name in `testthrough.config.json` under `"pl
 
 ### What happens with the token
 
-- Before any Claude spend, testthrough checks the graph answers (an MCP `initialize` call) and stops with a clear message if the token is refused or the server is unreachable.
+- Before any Claude spend, the run checks the graph answers (an MCP `initialize` call) and stops with a clear message if the token is refused or the server is unreachable.
 - The token is sent only to the graph URL, as an `Authorization: Bearer` header, from the MCP config of each Claude Code session. Those config files are written owner-only and the dashboard never serves them.
 - A token typed into the dashboard goes only to the local dashboard and the run it starts. It is not written to `testthrough.config.json` and not shown again.
 
@@ -373,7 +363,7 @@ Each bug carries its `BUG-n`, the test it was found on (`T-n`), steps to reprodu
 | A test ends **blocked** and mentions "Set up your instance" or a sign-in page | The app's database has no users. Open **Data**, press *Add dummy data*; it creates the test account the tests sign in with. |
 | *Test this element* asks you to start servers | The backend (or another server the app needs) is down. Open **Servers** and press *Start* on it. The frontend is started for you. |
 | "Port 4800 is taken by another program" | Something else holds the dashboard's port. Stop it, or pass `--port 4801`. |
-| A server shows **port moved** | The code's port was taken (for example by Docker), so testthrough picked the next free one and pointed the frontend at it. The reason is shown on the server's card. |
+| A server shows **port moved** | The code's port was taken (for example by Docker), so it picked the next free one and pointed the frontend at it. The reason is shown on the server's card. |
 | The Data view says the database differs from the code | Your local database is older or newer than the code: run the backend once so it migrates, then press *Read the code again*. |
 | "Could not reach Plumbline" | Check `PLUMBLINE_MCP_URL` and your network. A 401 or 403 means the token is wrong or expired. |
 | The header says a run is still going, but nothing moves | The run's process stopped. The dashboard marks it stopped within 5 seconds. Finish it with `testthrough run --retry`. |
@@ -385,7 +375,6 @@ Each bug carries its `BUG-n`, the test it was found on (`T-n`), steps to reprodu
 | Folder | What it is |
 |---|---|
 | [cli/](cli/) | The `testthrough` npm package. Runs your own Claude Code headless: sessions map the app from its code, find its servers and database, test it in sessions with real browsers, and trace single elements. Includes the live dashboard. |
-| [server/](server/) | Sign-up page and API key service (Node, built-in SQLite, no dependencies). Issues, checks and rotates keys; counts runs per month. |
 | [examples/buggy-app/](examples/buggy-app/) | A small todo app with 3 planted bugs, for trying the CLI. |
 
 ## Tested on real repositories
@@ -397,24 +386,13 @@ Each bug carries its `BUG-n`, the test it was found on (`T-n`), steps to reprodu
 | Stack | Go backend + React/Vite frontend, SQLite built in | Yarn monorepo: React UI, `loot-core` engine, Express `sync-server` |
 | Why | Real product (65k stars), many flows (sign-up, memos, tags, comments, reactions, settings, tokens, webhooks), no database to set up | The UI calls the engine through string-named messages (`send('transaction-update')`), not imports, so Grep can't easily follow a button to the code it runs. The graph can. |
 | Run the app | `testthrough servers` finds the Go backend and the Vite frontend and starts both from the dashboard | `corepack enable && yarn install && yarn start:browser` (runs fully in the browser) |
-| testthrough | `npx testthrough run` | Index it on bytebell.ai, then `PLUMBLINE_MCP_URL=… PLUMBLINE_TOKEN=… PLUMBLINE_REPO=actual npx testthrough run` |
+| Command | `npx testthrough run` | Index it on bytebell.ai, then `PLUMBLINE_MCP_URL=… PLUMBLINE_TOKEN=… PLUMBLINE_REPO=actual npx testthrough run` |
 
-Large repositories are where reading the code first matters most: local search misses flows past a few thousand files, so testthrough switches to the ByteBell code graph and confirms every reference against the local files before writing it into the map.
-
-## Key server API
-
-| Route | Auth | |
-|---|---|---|
-| `POST /api/register` `{email}` | none | returns `{apiKey}`, shown once; only its SHA-256 is stored |
-| `GET /api/me` | Bearer key | account and runs left |
-| `POST /api/keys/rotate` | Bearer key | revokes this key, returns a new one |
-| `POST /api/runs` `{repo}` | Bearer key | starts a run, enforces the monthly limit |
-| `POST /api/runs/:id/finish` | Bearer key | records mode, flows, issues, coverage, cost |
-| `GET /api/runs` | Bearer key | last 50 runs |
+Large repositories are where reading the code first matters most: local search misses flows past a few thousand files, so the map switches to the ByteBell code graph and confirms every reference against the local files before writing it into the map.
 
 ## Built with
 
-- **Claude Code**, run headless, for every session: servers, data, map, test, trace and login
+- **Claude Code**, run headless, for every session: servers, data, map, test, trace and the test account's sign-in
 - **Playwright MCP** for the real browser
 - **ByteBell Plumbline** code graph over MCP for large repositories
-- Node.js with no runtime dependencies (built-in `node:sqlite` in the key server and for reading SQLite databases)
+- Node.js with no runtime dependencies (built-in `node:sqlite` for reading the app's SQLite database)

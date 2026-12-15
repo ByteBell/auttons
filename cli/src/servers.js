@@ -1,12 +1,9 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { execFile } from 'node:child_process';
-import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { API_URL } from './config.js';
+import { join, resolve } from 'node:path';
 import { detectStartCommand } from './devserver.js';
 
-const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');   // the testthrough checkout, when run from it
 const isLocal = (url) => { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname); } catch { return false; } };
 
 /** What `testthrough servers` (or the map) found in the repository's code, or null before discovery. */
@@ -30,25 +27,14 @@ export function saveDiscoveredServers(repoDir, servers, source) {
  *
  * The repository's own servers (frontend, backends, databases...) come from
  * discovery: a Claude Code session that reads the code and records where it
- * found each one (.testthrough/servers.json). testthrough adds its own API
- * (sign-up and keys) and the Plumbline graph when one is set up. A command
+ * found each one (.testthrough/servers.json). testthrough adds the Plumbline
+ * graph when one is set up. A command
  * only ever comes from that discovery file, never from a web request.
  */
 export function serverList({ repoDir, cfg = {}, runOptions = {} }) {
   const found = discoveredServers(repoDir);
   const discovered = found?.servers || [];
   const list = [];
-
-  const localApi = isLocal(API_URL) && existsSync(join(PKG_ROOT, 'server', 'src', 'index.js'));
-  list.push(normalize({
-    id: 'api', name: 'testthrough API (sign-up and API keys)', kind: 'testthrough',
-    role: 'Checks your API key and counts runs. Every run and trace calls it first, so nothing starts without it.',
-    url: API_URL,
-    command: localApi ? 'node server/src/index.js' : null, cwd: localApi ? PKG_ROOT : null,
-    env: process.env.TESTTHROUGH_DB ? { TESTTHROUGH_DB: process.env.TESTTHROUGH_DB } : {},
-    note: localApi ? 'Part of testthrough itself, not of this repository.' : 'Hosted: nothing to start here.',
-    source: 'testthrough',
-  }, PKG_ROOT));
 
   // The repository's servers, in start order (dependencies first).
   const frontend = discovered.find((s) => s.kind === 'frontend');

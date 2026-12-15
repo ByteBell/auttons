@@ -4,16 +4,16 @@ Claude Code reads your UI code, works out what a user can click, then clicks thr
 
 ## Setup
 
-1. Get an API key at the testthrough sign-up page.
-2. Install Claude Code and sign in once (testthrough runs your own Claude Code):
+No account and no API key: it runs on your own Claude Code.
+
+1. Install Claude Code and sign in once:
    ```sh
    npm install -g @anthropic-ai/claude-code
    claude
    ```
-3. In your app's repository:
+2. In your app's repository:
    ```sh
    npm install -D testthrough
-   npx testthrough login tt_live_...
    npx testthrough run
    ```
 
@@ -69,6 +69,6 @@ Or put them in `testthrough.config.json`:
 }
 ```
 
-Use `TESTTHROUGH_LOGIN_EMAIL` / `TESTTHROUGH_LOGIN_PASSWORD` to keep the test account out of the repository, and `TESTTHROUGH_API_KEY` in CI.
+Use `TESTTHROUGH_LOGIN_EMAIL` / `TESTTHROUGH_LOGIN_PASSWORD` to keep the test account out of the repository.
 
 Run it against local or staging builds only, never production.

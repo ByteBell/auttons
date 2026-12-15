@@ -3,8 +3,7 @@ import { parseArgs } from 'node:util';
 import { mkdirSync, existsSync, appendFileSync, readFileSync, writeFileSync, readdirSync, statSync, copyFileSync, unlinkSync, chmodSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { spawn } from 'node:child_process';
-import { saveKey, loadKey, loadProjectConfig, API_URL } from '../src/config.js';
-import * as api from '../src/api.js';
+import { loadProjectConfig } from '../src/config.js';
 import { detectStartCommand, startDevServer, isUp } from '../src/devserver.js';
 import { claudeInstalled, writeMcpConfig, claudeArgs, runClaude, describeTool, contextKind } from '../src/claude.js';
 import { MAP_SYSTEM, TEST_SYSTEM, buildMapPrompt, buildTestPrompt, buildTracePrompt, buildLoginPrompt, buildServersPrompt, buildDataPrompt, parseFlowMap, parseBatchReport, parseTraceReport, parseServers, parseData } from '../src/prompt.js';
@@ -30,9 +29,6 @@ const die = (msg) => {
 const HELP = `testthrough: Claude Code maps your app's UI from the code, clicks through every flow in a real browser, and reports what is broken.
 
 Usage:
-  testthrough login <api-key>   Save your API key (get one at ${API_URL})
-  testthrough whoami            Show the account and runs left this month
-  testthrough rotate-key        Replace your API key with a new one
   testthrough map               Only build the flow map (.testthrough/flowmap.json)
   testthrough run [options]     Map the app, then test every flow
   testthrough trace [names...]  Test elements one at a time by name (e.g. "Save" "Sign in"),
@@ -105,23 +101,9 @@ async function main() {
       'dry-run': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
-  const [cmd, arg] = positionals;
+  const [cmd] = positionals;
   if (!cmd || o.help) return log(HELP);
 
-  if (cmd === 'login') {
-    if (!arg) die(`Usage: testthrough login <api-key>. Get a key at ${API_URL}`);
-    const info = await api.me(arg).catch((e) => die(e.message));
-    return log(`Logged in as ${info.email}. ${info.runsRemaining} runs left this month. Key saved to ${saveKey(arg)}`);
-  }
-  if (cmd === 'whoami') {
-    const info = await api.me(requireKey()).catch((e) => die(e.message));
-    return log(`${info.email}: ${info.runsUsed}/${info.runsLimit} runs used this month`);
-  }
-  if (cmd === 'rotate-key') {
-    const { apiKey } = await api.rotateKey(requireKey()).catch((e) => die(e.message));
-    saveKey(apiKey);
-    return log('Your old key no longer works. The new key is saved locally; update TESTTHROUGH_API_KEY in CI if you use it there.');
-  }
   if (cmd === 'dashboard') {
     const outDir = join(process.cwd(), '.testthrough');
     mkdirSync(outDir, { recursive: true });
@@ -189,14 +171,12 @@ async function main() {
     }
   }
 
-  const key = requireKey();
   const version = claudeInstalled() || die('Claude Code is not installed. Install it with "npm install -g @anthropic-ai/claude-code", run "claude" once to sign in, then try again.');
   if (plumbline) {
     const problem = await checkPlumbline(plumbline);
     if (problem) die(problem);
   }
-  const account = await api.me(key).catch((e) => die(e.message));
-  log(`testthrough · ${account.email} · ${account.runsRemaining} runs left · Claude Code ${version}`);
+  log(`testthrough · Claude Code ${version}`);
 
   // ---------------------------------------------------------------- live dashboard
   writeFileSync(join(outDir, 'run-options.json'), JSON.stringify({
@@ -277,11 +257,9 @@ async function main() {
   const isLocal = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(new URL(url).hostname);
   const allowDeletes = opt('allow-destructive', 'allowDestructive') ?? isLocal;
 
-  const { runId } = await api.startRun(key, repoName(cwd)).catch((e) => { cleanup(); die(e.message); });
-
   if (cmd === 'trace') {
     return traceElements({
-      o, names: positionals.slice(1), cwd, outDir, map, elements, url, cleanup, key, runId, mode,
+      o, names: positionals.slice(1), cwd, outDir, map, elements, url, cleanup, mode,
       credentials, plumbline, graphOnly, model: model || 'sonnet', opt, allowDeletes, notes: cfg.notes,
       batchSize: Number(opt('batch-size', 'batchSize')) || 6, parallel, budget, remaining, addSpend, spend, sessionResults,
       reserve: (d) => { reserved += d; },
@@ -398,15 +376,6 @@ async function main() {
   log(`Tokens: ${fmt(report.tokens.total)} processed, ${fmt(report.tokens.understanding)} spent reading the code (${report.tokens.filesRead} file reads)${report.tokens.graphSaved ? `, Plumbline saved ${fmt(report.tokens.graphSaved)}` : ''}`);
   log(`\nReport: ${files.md}\nFlow map: ${mapFile}\nScreenshots: ${join(outDir, 'artifacts')}\nCost: $${spend.cost.toFixed(2)} over ${spend.sessions} Claude Code sessions`);
 
-  await api.finishRun(key, runId, {
-    status: reports.length ? 'finished' : 'no-report', mode,
-    flowsTested: merged.flows.filter((f) => f.status !== 'not run').length,
-    issuesFound: merged.issues.length,
-    critical: merged.issues.filter((i) => i.severity === 'critical').length,
-    coverage: merged.coverage.percent, costUsd: spend.cost,
-    summary: `${merged.issues.length} issues, ${merged.coverage.percent}% coverage`,
-  });
-
   const levels = { critical: ['critical'], major: ['critical', 'major'], minor: ['critical', 'major', 'minor'], never: [] };
   const failOn = levels[opt('fail-on', 'failOn')] || levels.critical;
   finish(dashboard, merged.issues.some((i) => failOn.includes(i.severity)) ? 1 : 0);
@@ -419,7 +388,7 @@ async function main() {
  * traces build up one picture the dashboard shows on the Traces view.
  */
 async function traceElements(c) {
-  const { o, names, cwd, outDir, map, elements, url, cleanup, key, runId, mode, budget, remaining, addSpend, spend, sessionResults } = c;
+  const { o, names, cwd, outDir, map, elements, url, cleanup, budget, remaining, addSpend, spend, sessionResults } = c;
   const resultsFile = join(outDir, 'trace-results.json');
   const prev = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, 'utf8')) : { results: {} };
 
@@ -545,12 +514,6 @@ async function traceElements(c) {
   log(`Report: ${join(outDir, 'trace-report.md')}\nOn the dashboard: testthrough dashboard, Traces view.`);
   if (sessionResults.length) events.emit('tokens', { tokens: summarizeTokens(sessionResults) });
 
-  await api.finishRun(key, runId, {
-    status: 'finished', mode: `trace-${mode}`, flowsTested: results.length - n('not run'), issuesFound: n('fail'),
-    critical: results.filter((r) => r.status === 'fail' && r.severity === 'critical').length,
-    coverage: Math.round(((results.length - n('not run')) / results.length) * 100), costUsd: spend.cost,
-    summary: `trace: ${n('pass')} pass, ${n('fail')} fail`,
-  }).catch(() => {});
   process.exit(n('fail') && budget !== 0 && o['fail-on'] !== 'never' ? 1 : 0);
 }
 
@@ -778,10 +741,6 @@ function openBrowser(url) {
   if (!process.stdout.isTTY || process.env.CI) return;
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
   try { spawn(cmd, [url], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).unref(); } catch {}
-}
-
-function requireKey() {
-  return loadKey() || die(`Not logged in. Get a key at ${API_URL}, then run: testthrough login <api-key>`);
 }
 
 function quote(args) {

@@ -5,7 +5,6 @@ node_modules/
 .testthrough/
 
 # Local key database
-server/data/
 *.db
 *.db-wal
 *.db-shm

@@ -6,11 +6,9 @@
   "license": "ISC",
   "type": "module",
   "workspaces": [
-    "server",
     "cli"
   ],
   "scripts": {
-    "server": "node server/src/index.js",
     "cli": "node cli/bin/testthrough.js"
   },
   "engines": {
