@@ -263,7 +263,7 @@
         <div class="tile"><div class="n" id="t-els">–</div><div class="l">elements</div></div>
         <div class="tile"><div class="n" id="t-flows">–</div><div class="l">flows</div></div>
       </div>
-      <div class="scroll" id="disc"><ul class="list" id="files-list"></ul></div>
+      <div class="scroll" id="disc"><div id="pages"></div><ul class="list" id="files-list"></ul></div>
     </section>
     <section style="flex: 1">
       <h2>Tokens <span class="spacer"></span><span id="tok-live"></span></h2>
@@ -323,7 +323,7 @@ function reset() {
         searches: 0, graph: 0, flows: new Map(), elements: new Map(), exercised: new Set(), issues: [], shots: [], phase: null, done: false };
   $('feed').innerHTML = '<div class="empty">Activity from every Claude Code session appears here as it happens.</div>';
   $('tabs').innerHTML = '<button class="tab on" data-s="all">All</button>';
-  $('files-list').innerHTML = ''; $('flows').innerHTML = '<div class="empty">The flows appear once the map is done.</div>';
+  $('files-list').innerHTML = ''; $('files-list').hidden = false; $('pages').innerHTML = ''; $('flows').innerHTML = '<div class="empty">The flows appear once the map is done.</div>';
   $('issues').innerHTML = '<div class="empty">Issues appear as each browser session reports.</div>';
   $('shots').innerHTML = ''; $('applog').textContent = ''; $('banner').classList.remove('show');
   for (const id of ['t-read', 't-search', 't-graph']) $(id).textContent = '0';
@@ -435,12 +435,14 @@ function fileSeen(path) {
 }
 
 function renderMap(m) {
+  S.elements.clear(); S.flows.clear();   // the newest map wins (a saved one may have been shown first)
   $('t-pages').textContent = m.pages.length;
   $('t-els').textContent = m.pages.reduce((n, p) => n + (p.elements || []).length, 0);
   $('t-flows').textContent = m.flows.length;
   for (const p of m.pages) for (const e of p.elements || []) if (!S.elements.has(e.id)) S.elements.set(e.id, { ...e, page: p.route });
-  const disc = $('disc');
-  disc.innerHTML = '<ul class="list"><li style="color:var(--muted)">Pages found in the code:</li></ul>' + m.pages.map((p) => `
+  // Pages replace the file list visually; the list stays in the page so a reset can clear it.
+  $('files-list').hidden = true;
+  $('pages').innerHTML = '<ul class="list"><li style="color:var(--muted)">Pages found in the code:</li></ul>' + m.pages.map((p) => `
     <details class="page"><summary><span>${esc(p.route)}</span>${p.requiresAuth ? '<span title="needs sign-in">🔒</span>' : ''}<span class="c">${(p.elements || []).length}</span></summary>
     <div class="chips">${(p.elements || []).map((e) => `<span class="chip" data-el="${esc(e.id)}" title="${esc(e.id + (e.handler ? ' → ' + e.handler : '') + (e.api || []).map((a) => '\n' + a.method + ' ' + a.path + (a.backend ? ' → ' + a.backend : '')).join(''))}">${esc(e.label || e.id)}</span>`).join('')}</div></details>`).join('')
     + `<ul class="list"><li style="color:var(--muted)">${S.reads.size} files read to build this map.</li></ul>`;
@@ -477,7 +479,7 @@ function addIssues(list) {
   S.issues.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
   const all = [...traceIssues(), ...S.issues.filter((i) => !(TR.results?.[issueElement(i)]))].sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
   const html = all.map((i) => { const el = issueElement(i); return `
-    <details class="issue${el && el === SEL ? ' sel' : ''}"><summary><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span>${el ? `<a href="#" class="trace-link" data-trace="${esc(el)}">Trace →</a>` : '<span class="trace-link muted" title="The report did not name an element of the map">no element</span>'}</summary>
+    <details class="issue${el && el === SEL ? ' sel' : ''}"><summary><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span>${el ? `<span class="trace-link"><a href="#" data-trace="${esc(el)}">Trace →</a>${RUN === 'local' ? ` · <a href="#" data-trace-run="${esc(el)}" title="Test just this element again now: why and where it fails">Replay</a>` : ''}</span>` : '<span class="trace-link muted" title="The report did not name an element of the map">no element</span>'}</summary>
     <div class="body">
       <div><b>${esc(i.type)}</b> · ${esc(i.page || '')} ${i.flow ? '· ' + esc(i.flow) : ''}</div>
       ${(i.stepsToReproduce || []).length ? `<ol>${i.stepsToReproduce.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
@@ -563,6 +565,10 @@ function renderTraces() {
   if (!els.length) {
     $('el-list').innerHTML = '<div class="empty">Elements appear when the map is ready.</div>';
     $('el-count').textContent = '';
+    if (!S.start && RUN === 'graph') {
+      $('chain').innerHTML = '<div class="empty">No ByteBell graph run yet, so there is nothing to trace here. Switch to <b>Local search</b> for the memos traces, or start a graph run from <a href="#" data-view="live">Live activity</a> → Connect the ByteBell code graph.</div>';
+      return;
+    }
     $('chain').innerHTML = `<div class="empty">${S.start ? `Mapping the code: ${S.reads.size} files read, ${S.searches} searches, ${S.graph} graph queries so far.` : 'Waiting for a run.'}
       When the map is ready, pick any element to see its path from the button to the database, and what happened when it was clicked.
       <a href="#" data-view="live">Watch the live activity</a></div>`;
@@ -586,7 +592,7 @@ function renderTraces() {
   list.scrollTop = top;
   $('el-count').textContent = shown.length === els.length ? `${els.length}` : `${shown.length} of ${els.length}`;
   SHOWN = shown.map((e) => e.id);
-  const busy = TR.running || (S.start && !S.done);
+  const busy = TR.running || RUN !== 'local';
   $('el-trace').disabled = busy || !shown.length || shown.length > 50;
   $('el-trace').textContent = shown.length > 50 ? 'Filter to 50 or fewer to trace' : `Trace these ${shown.length}`;
   $('el-status').innerHTML = TR.running
@@ -607,7 +613,7 @@ function renderChain(e, s) {
       ${tr.happened ? `<div><b>What happened</b> ${esc(tr.happened)}</div>` : ''}
       ${trFail ? `<div><b>Why</b> ${esc(tr.why || 'not found')}</div><div><b>Where</b> ${tr.where?.at ? `<code>${esc(tr.where.at)}</code> <span class="muted">${esc(LAYER[tr.where.layer] || tr.where.layer || '')}</span>` : 'not found'}</div>` : ''}
       ${tr.evidence ? `<code>${esc(tr.evidence)}</code>` : ''}</div>` : '';
-  const busy = TR.running || (S.start && !S.done);
+  const busy = TR.running || RUN !== 'local';
   const flows = [...S.flows.values()].filter((f) => (f.elements || []).includes(e.id));
   const result = iss.length
     ? iss.map((i) => `<div><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span> <b>${esc(i.title)}</b>${i.actual ? `<div>${esc(i.actual)}</div>` : ''}${i.evidence ? `<code>${esc(i.evidence)}</code>` : ''}${i.backendSource || i.frontendSource ? `<div class="muted">Likely cause: <code>${esc(i.backendSource || i.frontendSource)}</code></div>` : ''}</div>`).join('')
@@ -616,7 +622,7 @@ function renderChain(e, s) {
       : '<div class="muted">Not in any flow.</div>';
   $('chain').innerHTML = `
     <div class="chain-head"><h2>${esc(e.label || e.id)}</h2><span class="where">${esc(e.page)} · ${esc(e.id)}</span><span class="spacer"></span><span class="st ${s}">${ST_LABEL[s]}</span>
-      <button class="btn ghost" data-trace-run="${esc(e.id)}" ${busy ? 'disabled title="Wait for the current run or trace to finish"' : ''}>${tr ? 'Test again' : 'Test this element'}</button></div>
+      <button class="btn ghost" data-trace-run="${esc(e.id)}" ${busy ? `disabled title="${RUN !== 'local' ? 'Element traces run on the local-search map' : 'A trace is already running'}"` : ''}>${tr ? 'Test again' : 'Test this element'}</button></div>
     ${e.expected ? `<p class="exp">Expected: ${esc(e.expected)}</p>` : ''}
     ${hops.map((h, n) => `<div class="hop${n === 0 || n === hops.length - 1 ? ' end' : ''}${n === sus ? ' sus' : ''}"><span class="d"></span><span class="ly">${esc(LAYER[h.layer] || h.layer || '')}</span><span><span class="nm">${esc(h.name || '')}</span>${h.at ? `<span class="at">${esc(h.at)}</span>` : ''}</span>${h.via ? `<span class="via">${esc(h.via)}</span>` : '<span></span>'}</div>`).join('')}
     ${e.trace?.length ? '' : '<p class="note">Built from the map\'s handler and API fields. Maps made from now on record each hop down to storage, with the tool that found it.</p>'}
@@ -627,7 +633,11 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-trace], [data-trace-run], [data-view], .elrow, #el-f button, #views button, #el-trace');
   if (!t) return;
   if (t.id === 'el-trace') { startTrace(SHOWN.slice(0, 50)); return; }
-  if (t.dataset.traceRun) { startTrace([t.dataset.traceRun]); return; }
+  if (t.dataset.traceRun) {
+    ev.preventDefault(); ev.stopPropagation();
+    SEL = t.dataset.traceRun; PICKED = true; setView('traces', true);
+    startTrace([t.dataset.traceRun]); return;
+  }
   if (t.dataset.trace) { ev.preventDefault(); ev.stopPropagation(); SEL = t.dataset.trace; PICKED = true; FILTER = 'all'; $('el-q').value = ''; setView('traces', true); document.querySelector('.elrow.on')?.scrollIntoView({ block: 'nearest' }); return; }
   if (t.dataset.view) { ev.preventDefault(); setView(t.dataset.view, true); return; }
   if (t.dataset.v) { setView(t.dataset.v, true); return; }
@@ -739,6 +749,29 @@ function connect(run) {
   reset(); tokReset(); renderGraph();
   es = new EventSource(`/events?run=${run}`);
   es.onmessage = (m) => { try { handle(JSON.parse(m.data)); } catch (err) { console.error(err, m.data); } };
+  setTimeout(() => loadSaved(run), 800);
+}
+
+/**
+ * Traces must not depend on the live stream: if it brought no map (a reset, a
+ * reconnect, an old run), show the saved map, and with no run going, the saved report.
+ */
+async function loadSaved(run) {
+  if (run !== RUN) return;
+  const get = async (f) => { try { const r = await fetch(`/${f}?run=${run}`); return r.ok ? await r.json() : null; } catch { return null; } };
+  if (!S.elements.size) {
+    const m = await get('flowmap.json');
+    if (m && run === RUN && !S.elements.size) renderMap({ app: m.app, pages: m.pages || [], flows: m.flows || [] });
+  }
+  if (!S.start && !S.issues.length) {
+    const rep = await get('report.json');
+    if (!rep || run !== RUN || S.start) return;
+    for (const f of rep.flows || []) { const x = S.flows.get(f.id); if (x) Object.assign(x, { status: f.status, notes: f.notes }); }
+    const gaps = new Set([...(rep.coverage?.untested || []), ...(rep.coverage?.missingOnPage || [])]);
+    markExercised([...S.elements.keys()].filter((id) => !gaps.has(id)));
+    addIssues(rep.issues || []);
+    renderFlows();
+  }
 }
 $('runs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) connect(b.dataset.r); });
 

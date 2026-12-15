@@ -179,14 +179,17 @@ export function startDashboard({ outDir, port = 4800 }) {
   /** Starts `testthrough trace --ids ...` for elements picked on the Traces view (local-search runs only). */
   function startTraceRun(body) {
     if (traceChild) return [409, { error: 'A trace is already running.' }];
-    if (summarizeRun(dirFor('local'), tails.local).running) return [409, { error: 'Wait for the current run to finish: it is using the app.' }];
+    // A run in progress is fine: the trace uses the app that run started, with its own browser and files.
+    const liveApp = summarizeRun(dirFor('local'), tails.local).running
+      ? tails.local.events().map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e?.type === 'app.ready').pop()?.url
+      : null;
     const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).filter((s) => /^[\w.:\-*/[\]$]+$/.test(s)).slice(0, 50);
     if (!ids.length) return [400, { error: 'Pick at least one element.' }];
     const opts = readJson(join(root, 'run-options.json')) || {};
     const budget = Math.min(50, Math.max(1, Number(body.budget) || Math.max(2, ids.length * 0.5)));
     const args = [CLI, 'trace', '--ids', ids.join(','), '--no-dashboard', '--fail-on', 'never', '--max-budget', String(budget)];
     const add = (flag, v) => { if (v !== null && v !== undefined && v !== '') args.push(flag, String(v)); };
-    add('--start', opts.start); add('--url', opts.url); add('--model', opts.model); add('--browser', opts.browser);
+    add('--start', opts.start); add('--url', liveApp || opts.url); add('--model', opts.model); add('--browser', opts.browser);
     const env = { ...process.env, ...(opts.credentials?.email ? { TESTTHROUGH_LOGIN_EMAIL: opts.credentials.email, TESTTHROUGH_LOGIN_PASSWORD: opts.credentials.password || '' } : {}) };
     const logStream = createWriteStream(join(root, 'trace-cli.log'));
     traceChild = spawn(process.execPath, args, { cwd: repoDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
