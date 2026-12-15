@@ -243,6 +243,7 @@
     <span id="appbox" hidden title="The web app being tested: the browser sessions open this address and click through it. It is your app, not part of auttons."><span class="muted">App under test:</span> <a id="appurl" target="_blank" rel="noopener"></a> <span id="appstate"></span></span>
   </div>
   <div class="runs" id="runs"><button data-r="local" class="on">Local search</button><button data-r="graph">ByteBell graph</button><button data-r="compare">Compare both</button></div>
+  <button class="btn" id="g-again" hidden onclick="openGraphDialog()" title="Map and test again through the ByteBell graph, for example after the MCP changed. Replaces the current graph run.">Run the graph again</button>
   <div class="runs" id="views" aria-label="View"><button data-v="traces" class="on">Traces</button><button data-v="live">Live activity</button><button data-v="servers">Servers <span id="srv-count" class="muted"></span></button><button data-v="data">Data <span id="data-count" class="muted"></span></button></div>
   <div class="spacer"></div>
   <div class="steps" id="steps">
@@ -365,6 +366,7 @@
     <h2>Live activity <span class="spacer"></span><label style="text-transform:none;letter-spacing:0;font-size:12px"><input type="checkbox" id="follow" checked /> follow</label></h2>
     <div class="tabs" id="tabs"><button class="tab on" data-s="all">All</button></div>
     <div class="scroll feed" id="feed"><div class="empty">Activity from every Claude Code session appears here as it happens.</div></div>
+    <div id="feed-wait" hidden style="padding:6px 14px; border-top:1px solid var(--line); font-size:12.5px; color:var(--muted)"></div>
   </section>
 
   <div class="col">
@@ -398,7 +400,7 @@ function reset() {
         searches: 0, graph: 0, flows: new Map(), elements: new Map(), exercised: new Set(), issues: [], shots: [], phase: null, done: false, calls: [] };
   $('feed').innerHTML = '<div class="empty">Activity from every Claude Code session appears here as it happens.</div>';
   $('tabs').innerHTML = '<button class="tab on" data-s="all">All</button>';
-  $('files-list').innerHTML = ''; $('files-list').hidden = false; $('pages').innerHTML = ''; $('flows').innerHTML = '<div class="empty">The flows appear once the map is done.</div>';
+  $('files-list').innerHTML = ''; $('files-list').hidden = false; $('pages').innerHTML = ''; $('flows').innerHTML = '<div class="empty">The flows appear once the map is done.</div>'; $('flowcount').textContent = '';
   $('issues').innerHTML = '<div class="empty">Issues appear as each browser session reports.</div>';
   $('shots').innerHTML = ''; $('applog').textContent = ''; $('banner').classList.remove('show');
   for (const id of ['t-read', 't-search', 't-graph']) $(id).textContent = '0';
@@ -434,12 +436,14 @@ function renderTokens() {
 function copyBtn(text) { return `<button onclick="navigator.clipboard.writeText(this.nextElementSibling.textContent);this.textContent='Copied'">Copy</button>`; }
 /** The ByteBell graph and Compare tabs show nothing until a graph run exists, so they appear only then. */
 var HAS_GRAPH = false;
+function currentRun() { try { return RUN; } catch { return 'local'; } }   // RUN is declared further down
 function applyRunTabs(i) {
   HAS_GRAPH = !!(i?.runs?.graph || i?.graphRunning);
   const g = document.querySelector('#runs [data-r="graph"]');
   g.textContent = HAS_GRAPH ? 'ByteBell graph' : 'Connect ByteBell graph';
   g.title = HAS_GRAPH ? 'The run mapped through the ByteBell code graph' : 'Paste your ByteBell MCP URL and token to map this repository through the code graph';
   document.querySelector('#runs [data-r="compare"]').hidden = !(i?.runs?.graph);   // nothing to compare until a graph run has results
+  $('g-again').hidden = !(HAS_GRAPH && !i?.graphRunning && currentRun() === 'graph');   // only when there is a finished or stopped graph run on screen
 }
 // A graph run started elsewhere (another tab, the terminal) turns "Connect" into the graph tab without a reload.
 setInterval(async () => {
@@ -513,6 +517,15 @@ $('tabs').addEventListener('click', (e) => {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.ev').forEach((el) => { el.hidden = !(S.activeTab === 'all' || el.dataset.s === S.activeTab || el.dataset.s === '·'); });
 });
+
+// A call still waiting for its answer (a slow graph query) says so under the feed, with the seconds counting up.
+setInterval(() => {
+  const w = $('feed-wait'); if (!w) return;
+  const c = !S.done && [...S.calls].reverse().find((x) => !x.done && x.t);
+  const secs = c ? Math.round((Date.now() - c.t) / 1000) : 0;
+  w.hidden = !(c && secs >= 5);
+  if (!w.hidden) w.textContent = `⏳ Waiting ${secs}s for ${(c.tool || c.label || 'a call').replace(/^mcp__plumbline__/, '')}${c.cat === 'graph' || /plumbline/.test(c.tool || '') ? ' to answer from the ByteBell graph' : ''}…`;
+}, 1000);
 
 function feed(t, session, cls, icon, text, title) {
   const f = $('feed');
@@ -1021,16 +1034,18 @@ function handle(e) {
       if (e.count === undefined) {   // one answer (not the end-of-run totals)
         const c = (e.id && S.calls.find((x) => x.id === e.id)) || [...S.calls].reverse().find((x) => x.session === e.session && !x.done);
         if (c) { c.done = true; c.tokens = e.tokens; c.error = e.error; c.preview = e.preview; c.saved = e.saved; if (!S.elements.size || RUN === 'graph') renderCallsLater(); }
+        if (e.error) feed(e.t, e.session, 'err', '✗', `${c ? (c.tool || c.label || '').replace(/^mcp__plumbline__/, '') + ' failed' : 'A call failed'}${e.preview ? ': ' + e.preview.slice(0, 200) : ''}`);
       }
       break; }
     case 'run.start':
       S.start = e.t; S.budget = e.budget || null; $('dot').className = 'live-dot on';
       $('repo').textContent = e.repo;
-      $('mode').hidden = false; $('mode').textContent = e.mode === 'plumbline' ? 'Plumbline graph' : 'local search';
-      $('mode').className = 'badge' + (e.mode === 'plumbline' ? ' graph' : '');
+      { const g = e.mode === 'plumbline' || e.mode === 'graph-only' || !!e.plumbline;
+        $('mode').hidden = false; $('mode').textContent = g ? 'ByteBell graph' : 'local search';
+        $('mode').className = 'badge' + (g ? ' graph' : ''); }
       $('files').textContent = `${e.fileCount.toLocaleString()} files`;
       setCost(0, e.budget); renderGraph(e);
-      feed(e.t, '·', 'sys', '▶', `Run started on ${e.repo} (${e.fileCount} files, ${e.mode === 'plumbline' ? 'Plumbline code graph' : 'local code search'})`);
+      feed(e.t, '·', 'sys', '▶', `Run started on ${e.repo} (${e.fileCount} files, ${e.mode === 'plumbline' || e.mode === 'graph-only' || e.plumbline ? 'ByteBell code graph' : 'local code search'})`);
       break;
     case 'phase':
       setPhase(e.name);
@@ -1146,7 +1161,7 @@ function connect(run) {
 async function loadSaved(run) {
   if (run !== RUN) return;
   const get = async (f) => { try { const r = await fetch(`/${f}?run=${run}`); return r.ok ? await r.json() : null; } catch { return null; } };
-  if (!S.elements.size) {
+  if (!S.elements.size && !(S.start && !S.done && S.phase === 'map')) {   // while a new map is being built, the saved one is the previous run's
     const m = await get('flowmap.json');
     if (m && run === RUN && !S.elements.size) renderMap({ app: m.app, pages: m.pages || [], flows: m.flows || [] });
   }
@@ -1164,6 +1179,7 @@ $('runs').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.r === 'graph' && !HAS_GRAPH) { openGraphDialog(); return; }   // connect first, then there is a run to show
   connect(b.dataset.r);
+  applyRunTabs(INFO);   // "Run the graph again" shows only on the graph run
 });
 
 async function openGraphDialog() {
