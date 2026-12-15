@@ -4,7 +4,7 @@
 
 Auttons reads your codebase and builds a map of every user action in your app. For each button, link and form, it records the handler that runs, the API call it makes and the backend code that answers. Then Claude Code opens a real browser, uses every element on the map, and when one fails, walks back down the map to say why it failed and which file and line broke.
 
-It runs on your own Claude Code, on your machine, against your local build. There is no account and no API key. The command is `testthrough`.
+It runs on your own Claude Code, on your machine, against your local build. There is no account and no API key. The command is `auttons`.
 
 ---
 
@@ -71,7 +71,7 @@ These tools link a click in production to a backend trace.
 
 ### 1. It reads your code first, not your screen
 
-A Claude Code session reads the source and writes a map of the whole app (`.testthrough/flowmap.json`). Every element gets a trace down through the layers:
+A Claude Code session reads the source and writes a map of the whole app (`.auttons/flowmap.json`). Every element gets a trace down through the layers:
 
 ```
 UI element  →  handler  →  state or data hook  →  API client call  →  route  →  backend handler  →  data access
@@ -105,7 +105,7 @@ No recording script in production, no user data, no account. It uses your own Cl
 
 ### 8. Its cost is visible and capped
 
-Each run uses your Claude Code, so it costs model usage. `--max-budget` caps the spend across all sessions, and `testthrough tokens` shows where the tokens went: reading code, browsing, and what the code graph saved.
+Each run uses your Claude Code, so it costs model usage. `--max-budget` caps the spend across all sessions, and `auttons tokens` shows where the tokens went: reading code, browsing, and what the code graph saved.
 
 ---
 
@@ -114,7 +114,7 @@ Each run uses your Claude Code, so it costs model usage. `--max-budget` caps the
 From the demo app in `examples/buggy-app`, which has three planted bugs. The wording of "what" and "why" comes from Claude and changes from run to run.
 
 ```
-$ npx testthrough trace --failed
+$ npx auttons trace --failed
 
 ✗ Load todos  (/ · todos.load)  fail
     what:  The list stays empty and the console shows "data.map is not a function".
@@ -132,7 +132,7 @@ $ npx testthrough trace --failed
     where: ui public/index.html:2
 
 0 passed, 3 failed, 0 blocked, 0 not run.
-Report: .testthrough/trace-report.md
+Report: .auttons/trace-report.md
 ```
 
 ---
@@ -144,12 +144,12 @@ Report: .testthrough/trace-report.md
 npm install -g @anthropic-ai/claude-code && claude
 
 # in your app's repository
-npm install -D testthrough
-npx testthrough servers        # every server the app needs, found in the code
-npx testthrough data --seed    # the schema from the code, dummy data and a test account
-npx testthrough run            # map the app, then test every flow in a real browser
-npx testthrough trace --failed # why and where each failure breaks
-npx testthrough dashboard      # the live dashboard at http://localhost:4800
+npm install -D auttons
+npx auttons servers        # every server the app needs, found in the code
+npx auttons data --seed    # the schema from the code, dummy data and a test account
+npx auttons run            # map the app, then test every flow in a real browser
+npx auttons trace --failed # why and where each failure breaks
+npx auttons dashboard      # the live dashboard at http://localhost:4800
 ```
 
 ---
@@ -171,7 +171,7 @@ npx testthrough dashboard      # the live dashboard at http://localhost:4800
 
 ## What Auttons is not
 
-* It does not write test scripts. Claude Code tests the running app directly, and the map, results and screenshots are saved as plain files in `.testthrough/`.
+* It does not write test scripts. Claude Code tests the running app directly, and the map, results and screenshots are saved as plain files in `.auttons/`.
 * It is not a production monitoring tool. It works on your code and your local or staging build.
 * It does not fix your code. It finds problems and says where they are; your team fixes them.
 

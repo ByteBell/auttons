@@ -27,8 +27,8 @@ npm install -g @anthropic-ai/claude-code && claude    # sign in, then exit
 ```sh
 git clone https://github.com/ByteBell/auttons && cd auttons
 cd examples/buggy-app
-node ../../cli/bin/testthrough.js run --headed   # watch Chrome find the bugs; the dashboard opens at http://localhost:4800
-node ../../cli/bin/testthrough.js trace --failed # why and where each one breaks
+node ../../cli/bin/auttons.js run --headed   # watch Chrome find the bugs; the dashboard opens at http://localhost:4800
+node ../../cli/bin/auttons.js trace --failed # why and where each one breaks
 ```
 
 The three planted bugs: `GET /api/todos` returns 500 and the list crashes, the "Clear completed" button has no handler, and the "About" link is a 404.
@@ -37,13 +37,13 @@ The three planted bugs: `GET /api/todos` returns 500 and the list crashes, the "
 
 ```sh
 cd your-app
-npm install -D testthrough
-npx testthrough dashboard            # http://localhost:4800, then follow the four steps below
+npm install -D auttons
+npx auttons dashboard            # http://localhost:4800, then follow the four steps below
 ```
 
 1. **Servers** view: press *Find the servers in the code*. Read what each server runs, then press *Start*.
 2. **Data** view: press *Read the schema from the code*, then *Add dummy data*. This also makes the test account the tests sign in with.
-3. Run `npx testthrough run`, and watch it on the **Traces** and **Live activity** views.
+3. Run `npx auttons run`, and watch it on the **Traces** and **Live activity** views.
 4. Press *Test this element* on anything that failed to see why and where.
 
 Everything has a command line twin (`servers`, `data --seed`, `run`, `trace`), so it works in CI too.
@@ -108,21 +108,21 @@ Reading the code first gives the browser session a checklist. It knows that the 
 | **pass / fail / blocked / not run** | The element or flow worked; a bug was found on it; something before it stopped the test (for example no way to sign in); or nothing has tested it yet. |
 | **Evidence** | What proves a bug: the request and its status (`POST /api/memo → 500`), or the console error text. |
 
-All of these live in `.testthrough/` in your repository, which it adds to `.gitignore`.
+All of these live in `.auttons/` in your repository, which it adds to `.gitignore`.
 
 ---
 
 ## Commands and options
 
 ```
-testthrough <command> [options]
+auttons <command> [options]
 ```
 
 | Command | What it does |
 |---|---|
 | `servers` | Reads the code and lists every server the app needs locally (frontend, backends, databases, queues), with the command that starts each one and the file:line where it found it. Picks free ports when the code's ports are taken. |
 | `data` | Reads the database schema from the production code: every table and column, each with the file:line that defines it. Checks those lines really name them, compares with the local database, and shows the rows. |
-| `map` | Builds only the flow map, `.testthrough/flowmap.json`. No browser. |
+| `map` | Builds only the flow map, `.auttons/flowmap.json`. No browser. |
 | `run` | Maps the app (or reuses the map), starts it, tests every flow in a real browser and writes the report. |
 | `trace [names or test IDs…]` | Tests single elements, one at a time, and says **what happened**, **why** and **where** for each failure. No names means every button. |
 | `dashboard` | Opens the live dashboard for this repository at `http://localhost:4800`. |
@@ -146,7 +146,7 @@ testthrough <command> [options]
 --allow-destructive    Allow in-app deletes on a non-local URL (always on for localhost)
 --fail-on <level>      Exit 1 on a bug at this level or worse: critical (default), major, minor, never
 --graph-only           Explore the code only through the ByteBell graph: no Read, Grep or Glob
---out <name>           Write this run to .testthrough/<name>/ (e.g. graph), to keep runs side by side
+--out <name>           Write this run to .auttons/<name>/ (e.g. graph), to keep runs side by side
 --no-dashboard         Do not start the live dashboard
 --dry-run              Print the plan and the prompts, run nothing
 ```
@@ -154,8 +154,8 @@ testthrough <command> [options]
 ### Options for `trace`
 
 ```
-testthrough trace "Save" "Sign in"     elements whose label or id contains these words
-testthrough trace T-12 T-40            these tests, by test ID
+auttons trace "Save" "Sign in"     elements whose label or id contains these words
+auttons trace T-12 T-40            these tests, by test ID
 --ids <list>           Exact tests, by test ID or element id: T-12,T-40 or editor.save,auth.signin
 --all                  Every element, not only buttons
 --failed               Only elements that failed last time (and the bugs the last run reported)
@@ -170,16 +170,16 @@ A bug the last run reported is **replayed with its exact steps first**, so a tra
 ### Options for `servers`, `data` and `dashboard`
 
 ```
-testthrough servers --check    Show the servers and which are up, without reading the code again
-testthrough data --check       Check the saved schema against the code and the database again
-testthrough data --seed        Add dummy data through the app's own API, plus a test account
-testthrough dashboard --port <n>   Dashboard port (default 4800). If the port is taken by another
+auttons servers --check    Show the servers and which are up, without reading the code again
+auttons data --check       Check the saved schema against the code and the database again
+auttons data --seed        Add dummy data through the app's own API, plus a test account
+auttons dashboard --port <n>   Dashboard port (default 4800). If the port is taken by another
                                    program, it says so instead of moving to a different port.
 ```
 
 ### Configuration
 
-Settings can live in `testthrough.config.json` in your repository:
+Settings can live in `auttons.config.json` in your repository:
 
 ```json
 {
@@ -196,14 +196,14 @@ You rarely need one: servers, ports, start commands and the test account all com
 
 | Environment variable | Used for |
 |---|---|
-| `TESTTHROUGH_LOGIN_EMAIL`, `TESTTHROUGH_LOGIN_PASSWORD` | A test account you made yourself, kept out of the repo |
+| `AUTTONS_LOGIN_EMAIL`, `AUTTONS_LOGIN_PASSWORD` | A test account you made yourself, kept out of the repo |
 | `PLUMBLINE_MCP_URL`, `PLUMBLINE_TOKEN`, `PLUMBLINE_REPO` | The ByteBell code graph, see below |
 
 ---
 
 ## The dashboard
 
-`testthrough dashboard` (and every `run`) serves a local page at **<http://localhost:4800>**. It always uses that port, so a bookmark keeps working.
+`auttons dashboard` (and every `run`) serves a local page at **<http://localhost:4800>**. It always uses that port, so a bookmark keeps working.
 
 A **totals bar** on top shows the open bugs by severity, how many tests passed, failed or have not been tested yet, the share of the app that was tested, and the flow results.
 
@@ -272,7 +272,7 @@ Claude Code is very good at reading code. It can only reason about the code it h
 - **Repositories are invisible.** Past one checkout, Grep has nothing to search. With 5 or more repositories, most of a UI flow runs in code the session cannot see at all.
 - **Guesses look like facts.** Without the code in front of it, a model fills the gap with a plausible file and line. In a test report, a wrong "where" is worse than none, because it sends a developer to the wrong team.
 
-The ByteBell graph fixes the first three problems by answering structural questions directly ("who serves this route", "what calls this handler", "which module owns this page") without reading thousands of files. This tool fixes the fourth by accepting no reference it has not confirmed against the actual lines, and no behavior it has not seen in the browser. `testthrough tokens` shows the difference on every run: the tokens spent understanding the code, and the tokens the graph saved.
+The ByteBell graph fixes the first three problems by answering structural questions directly ("who serves this route", "what calls this handler", "which module owns this page") without reading thousands of files. This tool fixes the fourth by accepting no reference it has not confirmed against the actual lines, and no behavior it has not seen in the browser. `auttons tokens` shows the difference on every run: the tokens spent understanding the code, and the tokens the graph saved.
 
 The map switches to the graph at 2,500 files, where local search starts to miss flows. Past 10,000 files or 5 repositories, it is the only way the map can be complete.
 
@@ -284,26 +284,26 @@ The map switches to the graph at 2,500 files, where local search starts to miss 
 
    ```sh
    export PLUMBLINE_TOKEN=mcp_...        # never put this in a file in the repo
-   npx testthrough run
+   npx auttons run
    ```
 
    Set `PLUMBLINE_REPO=actual` when the repository's name in the index differs from its folder, and `PLUMBLINE_MCP_URL` only for a self-hosted ByteBell.
 
    The first line of the run says which way it maps: `Mapping with the Plumbline code graph (https://bytebell.ai/mcp)`.
 
-4. **Or start it from the dashboard:** press **Connect ByteBell graph** next to *Local search*, paste your token, set a budget, and press *Check token and start*. It runs a graph-only map into `.testthrough/graph/`, so afterwards **Compare both** shows what local search and the graph each found.
+4. **Or start it from the dashboard:** press **Connect ByteBell graph** next to *Local search*, paste your token, set a budget, and press *Check token and start*. It runs a graph-only map into `.auttons/graph/`, so afterwards **Compare both** shows what local search and the graph each found.
 
-You can keep the URL and repository name in `testthrough.config.json` under `"plumbline"`; the token is only ever read from `PLUMBLINE_TOKEN`.
+You can keep the URL and repository name in `auttons.config.json` under `"plumbline"`; the token is only ever read from `PLUMBLINE_TOKEN`.
 
 ### What happens with the token
 
 - Before any Claude spend, the run checks the graph answers (an MCP `initialize` call) and stops with a clear message if the token is refused or the server is unreachable.
 - The token is sent only to the graph URL, as an `Authorization: Bearer` header, from the MCP config of each Claude Code session. Those config files are written owner-only and the dashboard never serves them.
-- A token typed into the dashboard goes only to the local dashboard and the run it starts. It is not written to `testthrough.config.json` and not shown again.
+- A token typed into the dashboard goes only to the local dashboard and the run it starts. It is not written to `auttons.config.json` and not shown again.
 
 ### What Claude Code does with it
 
-The map and test sessions get the graph's tools (named `mcp__plumbline__*`) next to the browser. In practice they list the repository's modules, find the files behind a page, follow a handler to the API route it calls and the server code that answers it, and read the exact lines. `testthrough tokens` reports how many tokens the graph saved compared with reading the files.
+The map and test sessions get the graph's tools (named `mcp__plumbline__*`) next to the browser. In practice they list the repository's modules, find the files behind a page, follow a handler to the API route it calls and the server code that answers it, and read the exact lines. `auttons tokens` reports how many tokens the graph saved compared with reading the files.
 
 ---
 
@@ -311,17 +311,17 @@ The map and test sessions get the graph's tools (named `mcp__plumbline__*`) next
 
 ```
 servers   1 Claude Code session, read-only (optional, also done during map)
-          → .testthrough/servers.json: every process the UI needs, how to start it, where in the code it says so
+          → .auttons/servers.json: every process the UI needs, how to start it, where in the code it says so
           ports: keeps the code's port when free, otherwise picks the next free one and rewires everything that points at it
 
 data      1 Claude Code session, read-only (optional)
-          → .testthrough/schema.json: tables and columns with file:line, checked against the code and the SQLite file
+          → .auttons/schema.json: tables and columns with file:line, checked against the code and the SQLite file
           --seed: dummy rows and a test account, sent through the app's own API so its validation runs
 
 map       1 Claude Code session, no browser
           small repo (≤ 2,500 files): Read / Glob / Grep
           large repo: the ByteBell code graph (mcp__plumbline__*), confirmed against local files
-          → .testthrough/flowmap.json: pages → elements → handler → API call → backend line, grouped into flows,
+          → .auttons/flowmap.json: pages → elements → handler → API call → backend line, grouped into flows,
             plus each element's trace: ui → handler → hook → client → wire → server → store
 
 test      flows split into sessions of 5, --parallel sessions at once
@@ -331,11 +331,11 @@ test      flows split into sessions of 5, --parallel sessions at once
 
 report    sessions merged, bugs de-duplicated by their evidence (request + status, or error text), BUG-n assigned
           coverage = mapped elements exercised / mapped elements
-          → .testthrough/report.md, report.json, artifacts/ (screenshots)
+          → .auttons/report.md, report.json, artifacts/ (screenshots)
 
 trace     one element at a time, from the saved map; a reported bug is replayed with its exact steps first
           on failure, walks the element's trace to the first hop that broke and names the line
-          → .testthrough/trace-report.md, trace-results.json (newest result per element)
+          → .auttons/trace-report.md, trace-results.json (newest result per element)
 ```
 
 ### Every bug, end to end
@@ -366,7 +366,7 @@ Each bug carries its `BUG-n`, the test it was found on (`T-n`), steps to reprodu
 | A server shows **port moved** | The code's port was taken (for example by Docker), so it picked the next free one and pointed the frontend at it. The reason is shown on the server's card. |
 | The Data view says the database differs from the code | Your local database is older or newer than the code: run the backend once so it migrates, then press *Read the code again*. |
 | "Could not reach Plumbline" | Check `PLUMBLINE_MCP_URL` and your network. A 401 or 403 means the token is wrong or expired. |
-| The header says a run is still going, but nothing moves | The run's process stopped. The dashboard marks it stopped within 5 seconds. Finish it with `testthrough run --retry`. |
+| The header says a run is still going, but nothing moves | The run's process stopped. The dashboard marks it stopped within 5 seconds. Finish it with `auttons run --retry`. |
 
 ---
 
@@ -374,7 +374,7 @@ Each bug carries its `BUG-n`, the test it was found on (`T-n`), steps to reprodu
 
 | Folder | What it is |
 |---|---|
-| [cli/](cli/) | The `testthrough` npm package. Runs your own Claude Code headless: sessions map the app from its code, find its servers and database, test it in sessions with real browsers, and trace single elements. Includes the live dashboard. |
+| [cli/](cli/) | The `auttons` npm package. Runs your own Claude Code headless: sessions map the app from its code, find its servers and database, test it in sessions with real browsers, and trace single elements. Includes the live dashboard. |
 | [examples/buggy-app/](examples/buggy-app/) | A small todo app with 3 planted bugs, for trying the CLI. |
 
 ## Tested on real repositories
@@ -385,8 +385,8 @@ Each bug carries its `BUG-n`, the test it was found on (`T-n`), steps to reprodu
 | Files | 1,519 | 4,825 (under the 5,000 index limit) |
 | Stack | Go backend + React/Vite frontend, SQLite built in | Yarn monorepo: React UI, `loot-core` engine, Express `sync-server` |
 | Why | Real product (65k stars), many flows (sign-up, memos, tags, comments, reactions, settings, tokens, webhooks), no database to set up | The UI calls the engine through string-named messages (`send('transaction-update')`), not imports, so Grep can't easily follow a button to the code it runs. The graph can. |
-| Run the app | `testthrough servers` finds the Go backend and the Vite frontend and starts both from the dashboard | `corepack enable && yarn install && yarn start:browser` (runs fully in the browser) |
-| Command | `npx testthrough run` | Index it on bytebell.ai, then `PLUMBLINE_MCP_URL=… PLUMBLINE_TOKEN=… PLUMBLINE_REPO=actual npx testthrough run` |
+| Run the app | `auttons servers` finds the Go backend and the Vite frontend and starts both from the dashboard | `corepack enable && yarn install && yarn start:browser` (runs fully in the browser) |
+| Command | `npx auttons run` | Index it on bytebell.ai, then `PLUMBLINE_MCP_URL=… PLUMBLINE_TOKEN=… PLUMBLINE_REPO=actual npx auttons run` |
 
 Large repositories are where reading the code first matters most: local search misses flows past a few thousand files, so the map switches to the ByteBell code graph and confirms every reference against the local files before writing it into the map.
 

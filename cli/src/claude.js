@@ -155,7 +155,7 @@ export function runClaude({ cwd, prompt, args, log, prefix = '', transcriptFile,
               emit('tool', { ...d, id: b.id, tool: b.name, detail: JSON.stringify(b.input ?? {}).slice(0, 400) });
             } else if (b.type === 'text' && b.text?.trim()) {
               // Claude's narration; the final message carries the JSON, so trim it out.
-              const text = b.text.replace(/<testthrough-(flowmap|report)>[\s\S]*$/, '').trim();
+              const text = b.text.replace(/<auttons-(flowmap|report)>[\s\S]*$/, '').trim();
               if (text) emit('text', { text: text.slice(0, 600) });
             }
           }

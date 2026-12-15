@@ -4,13 +4,13 @@ import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 
 /**
- * The app's database as its code describes it (.testthrough/schema.json, written by a read-only
+ * The app's database as its code describes it (.auttons/schema.json, written by a read-only
  * Claude Code session), checked two ways before anyone trusts it:
  *   1. against the code: every table and column cites a file:line, and that line must name it;
  *   2. against the database itself, when it can be opened (SQLite, read-only).
  * Dummy data goes in through the app's own API (the seed plan), so the production code validates it.
  */
-const DIR = '.testthrough';
+const DIR = '.auttons';
 const SCHEMA = 'schema.json', SEED_LOG = 'seed-log.json', ACCOUNT = 'test-account.json';
 const SECRET = /pass|hash|secret|token|salt|api_?key|private/i;
 const MAX_ROWS = 50;
@@ -90,7 +90,7 @@ const cell = (col, v) => {
 
 /** Every table of a SQLite file, opened read-only: columns, foreign keys, row count and the newest rows. */
 export async function readSqlite(file, { rows = true } = {}) {
-  if (!file) return { error: 'Not a SQLite database, so testthrough cannot open it directly; the schema below is from the code only.' };
+  if (!file) return { error: 'Not a SQLite database, so auttons cannot open it directly; the schema below is from the code only.' };
   if (!existsSync(file)) return { error: `No database file at ${file} yet. It is usually created when the backend first starts.`, file };
   const emit = process.emitWarning;
   process.emitWarning = () => {};   // node:sqlite prints an "experimental" warning on load
@@ -178,7 +178,7 @@ const dig = (o, path) => path.split('.').reduce((x, k) => (x == null ? x : x[k])
  */
 export async function runSeed({ repoDir, schema, baseUrl, log = () => {} }) {
   const seed = schema?.seed;
-  if (!seed?.steps?.length) throw new Error('The schema has no seed plan. Run "testthrough data" again.');
+  if (!seed?.steps?.length) throw new Error('The schema has no seed plan. Run "auttons data" again.');
   if (!baseUrl || !isLocal(baseUrl)) throw new Error(`Dummy data only goes to a local server; "${seed.server}" is at ${baseUrl || 'an unknown address'}.`);
   const file = databaseFile(repoDir, schema.database);
   const counts = async () => { const r = await readSqlite(file, { rows: false }); return r.tables ? Object.fromEntries(r.tables.map((t) => [t.name, t.count])) : null; };
@@ -220,7 +220,7 @@ export async function runSeed({ repoDir, schema, baseUrl, log = () => {} }) {
   const accountMade = steps[0]?.ok && seed.login?.username;
   if (accountMade) {
     const f = join(repoDir, DIR, ACCOUNT);
-    writeFileSync(f, JSON.stringify({ username: fill(seed.login.username, vars), password, createdAt: new Date().toISOString(), by: 'testthrough data --seed' }, null, 2));
+    writeFileSync(f, JSON.stringify({ username: fill(seed.login.username, vars), password, createdAt: new Date().toISOString(), by: 'auttons data --seed' }, null, 2));
     chmodSync(f, 0o600);
   }
   const result = { at: new Date().toISOString(), baseUrl, ok: steps.length > 0 && steps.every((s) => s.ok || s.skipped), steps, before, after, added, account: accountMade ? fill(seed.login.username, vars) : null };

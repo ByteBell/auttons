@@ -2,7 +2,7 @@
  * Plumbline is the code-graph MCP server used for repositories too large to
  * map with Grep alone. It is used whenever it is configured:
  *   env PLUMBLINE_MCP_URL + PLUMBLINE_TOKEN, or
- *   testthrough.config.json { "plumbline": { "url": "...", "repo": "name in the index" } }
+ *   auttons.config.json { "plumbline": { "url": "...", "repo": "name in the index" } }
  * The token is read from the environment only, never from the repo's config file.
  */
 export const BYTEBELL_MCP_URL = 'https://bytebell.ai/mcp';
@@ -49,7 +49,7 @@ async function checkOnce(p) {
       },
       body: JSON.stringify({
         jsonrpc: '2.0', id: 1, method: 'initialize',
-        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'testthrough', version: '0.2.0' } },
+        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'auttons', version: '0.2.0' } },
       }),
       signal: AbortSignal.timeout(15_000),
     });

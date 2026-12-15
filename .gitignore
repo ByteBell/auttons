@@ -2,7 +2,7 @@ node_modules/
 .DS_Store
 
 # Run output: maps, reports, screenshots, transcripts, MCP configs (can hold a Plumbline token)
-.testthrough/
+.auttons/
 
 # Local key database
 *.db
@@ -15,3 +15,4 @@ examples/actual/
 
 # Screenshots left by early test runs
 examples/buggy-app/*.png
+.testthrough/

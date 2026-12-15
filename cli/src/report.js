@@ -11,7 +11,7 @@ export function toMarkdown(r) {
   const count = (s) => issues.filter((i) => i.severity === s).length;
   const status = (s) => (s === 'pass' ? 'pass' : s === 'fail' ? '**fail**' : s);
   const lines = [
-    '# testthrough report',
+    '# auttons report',
     '',
     `App: ${r.url}  `,
     `Date: ${r.date}  `,

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { issueKey } from './flows.js';
 
 /**
- * Stable IDs for issues (BUG-1, BUG-2, ...), one registry per repository's .testthrough folder.
+ * Stable IDs for issues (BUG-1, BUG-2, ...), one registry per repository's .auttons folder.
  * The same bug keeps its ID across runs, retries and element traces, so it can be tracked:
  * a run's issue is matched on the failing request / error (issueKey), a trace failure on its element,
  * and a trace failure on an element a run already blamed takes that issue's ID.

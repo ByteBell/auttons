@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { mkdirSync, existsSync, appendFileSync, readFileSync, writeFileSync, readdirSync, statSync, copyFileSync, unlinkSync, chmodSync } from 'node:fs';
+import { mkdirSync, existsSync, appendFileSync, readFileSync, writeFileSync, readdirSync, statSync, copyFileSync, unlinkSync, chmodSync, renameSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { spawn } from 'node:child_process';
 import { loadProjectConfig } from '../src/config.js';
@@ -22,28 +22,28 @@ const log = (...a) => console.log(...a);
 let events = { emit() {} };
 const die = (msg) => {
   events.emit('error', { message: msg });
-  console.error(`\ntestthrough: ${msg}`);
+  console.error(`\nauttons: ${msg}`);
   process.exit(2);
 };
 
-const HELP = `testthrough: Claude Code maps your app's UI from the code, clicks through every flow in a real browser, and reports what is broken.
+const HELP = `auttons: Claude Code maps your app's UI from the code, clicks through every flow in a real browser, and reports what is broken.
 
 Usage:
-  testthrough map               Only build the flow map (.testthrough/flowmap.json)
-  testthrough run [options]     Map the app, then test every flow
-  testthrough trace [names...]  Test elements one at a time by name (e.g. "Save" "Sign in"),
+  auttons map               Only build the flow map (.auttons/flowmap.json)
+  auttons run [options]     Map the app, then test every flow
+  auttons trace [names...]  Test elements one at a time by name (e.g. "Save" "Sign in"),
                                 and say why and where each failure breaks in the code.
                                 No names: every button. Uses the saved map.
-  testthrough servers           Find, from the code, every server the app needs locally
+  auttons servers           Find, from the code, every server the app needs locally
                                 (frontend, backends, databases) and check which are up
-  testthrough data              Read the database schema from the code (every table and column
+  auttons data              Read the database schema from the code (every table and column
                                 with the file:line that defines it), check it against the code
                                 and the local database, and show the rows
     --check                     Check and show again without reading the code
     --seed                      Add dummy data through the app's own API, including a test
                                 account the tests then sign in with
-  testthrough dashboard         Open the live dashboard for this repository's runs
-  testthrough tokens            Token breakdown of the last run, from its transcripts
+  auttons dashboard         Open the live dashboard for this repository's runs
+  auttons tokens            Token breakdown of the last run, from its transcripts
 
 Options:
   --url <url>          App URL. If it already answers, no server is started.
@@ -68,7 +68,7 @@ Options:
   --failed             trace: only elements that failed last time
   --fresh-login        trace: sign in again instead of reusing the saved login
                        (trace sessions use Sonnet unless --model says otherwise)
-  --out <name>         Write this run to .testthrough/<name>/ (e.g. graph), to keep runs side by side
+  --out <name>         Write this run to .auttons/<name>/ (e.g. graph), to keep runs side by side
   --port <n>           Dashboard port (default 4800)
   --no-dashboard       Do not start the live dashboard
   --dry-run            Print the plan and the prompts, run nothing
@@ -77,14 +77,17 @@ Large repositories (over ${LARGE_REPO_FILES} files) are mapped through the Plumb
 graph when it is set up: PLUMBLINE_MCP_URL, PLUMBLINE_TOKEN, and optionally
 PLUMBLINE_REPO (the repository's name in the index).
 
-Settings can live in testthrough.config.json:
+Settings can live in auttons.config.json:
   { "url": "...", "start": "...", "focus": "...", "notes": "...",
     "credentials": { "email": "...", "password": "..." },
     "plumbline": { "url": "...", "repo": "..." } }
-Test account env vars: TESTTHROUGH_LOGIN_EMAIL, TESTTHROUGH_LOGIN_PASSWORD.
+Test account env vars: AUTTONS_LOGIN_EMAIL, AUTTONS_LOGIN_PASSWORD.
 `;
 
 async function main() {
+  // Runs made before the rename live in .testthrough/: move them once so maps, logs and seeds stay visible.
+  const oldDir = join(process.cwd(), '.testthrough'), newDir = join(process.cwd(), '.auttons');
+  if (existsSync(oldDir) && !existsSync(newDir)) { try { renameSync(oldDir, newDir); } catch {} }
   const { values: o, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -105,7 +108,7 @@ async function main() {
   if (!cmd || o.help) return log(HELP);
 
   if (cmd === 'dashboard') {
-    const outDir = join(process.cwd(), '.testthrough');
+    const outDir = join(process.cwd(), '.auttons');
     mkdirSync(outDir, { recursive: true });
     const d = await startDashboard({ outDir, port: Number(o.port) || 4800 }).catch((e) => die(e.message));
     if (d.reused) { log(`The dashboard is already running at ${d.url}`); openBrowser(d.url); return; }
@@ -116,13 +119,13 @@ async function main() {
   if (cmd === 'tokens') return tokensCommand();
   if (cmd === 'servers') return serversCommand(o);
   if (cmd === 'data') return dataCommand(o);
-  if (cmd !== 'run' && cmd !== 'map' && cmd !== 'trace') die(`Unknown command "${cmd}". Run testthrough --help`);
+  if (cmd !== 'run' && cmd !== 'map' && cmd !== 'trace') die(`Unknown command "${cmd}". Run auttons --help`);
 
   // ---------------------------------------------------------------- setup
   const cwd = process.cwd();
   const cfg = loadProjectConfig(cwd);
   const outName = o.out ? o.out.replace(/[^\w-]/g, '') : '';
-  const outDir = join(cwd, '.testthrough', outName);
+  const outDir = join(cwd, '.auttons', outName);
   mkdirSync(outDir, { recursive: true });
   ignoreOutputDir(cwd);
 
@@ -137,10 +140,10 @@ async function main() {
   const reuseMap = o['reuse-map'] || o.retry || !!o.only || cmd === 'trace';
   const parallel = Math.max(1, Number(opt('parallel')) || 1);
   const model = opt('model');
-  const seeded = testAccount(cwd);   // made by "testthrough data --seed"
+  const seeded = testAccount(cwd);   // made by "auttons data --seed"
   const credentials = {
-    email: process.env.TESTTHROUGH_LOGIN_EMAIL || cfg.credentials?.email || seeded?.username,
-    password: process.env.TESTTHROUGH_LOGIN_PASSWORD || cfg.credentials?.password || seeded?.password,
+    email: process.env.AUTTONS_LOGIN_EMAIL || cfg.credentials?.email || seeded?.username,
+    password: process.env.AUTTONS_LOGIN_PASSWORD || cfg.credentials?.password || seeded?.password,
   };
   const common = { focus: opt('focus'), notes: cfg.notes };
 
@@ -167,7 +170,7 @@ async function main() {
     if (down.length) {
       die(`${down.length === 1 ? 'A server this app needs is' : 'Servers this app needs are'} not running (found in the code):\n` +
         down.map((s) => `  - ${s.name} (${s.url || `port ${s.port}`})${s.command ? `\n      start: cd ${s.cwd} && ${s.command}` : ''}`).join('\n') +
-        '\nStart them from the dashboard (testthrough dashboard, Servers view), where each one shows what it runs first.');
+        '\nStart them from the dashboard (auttons dashboard, Servers view), where each one shows what it runs first.');
     }
   }
 
@@ -176,7 +179,7 @@ async function main() {
     const problem = await checkPlumbline(plumbline);
     if (problem) die(problem);
   }
-  log(`testthrough · Claude Code ${version}`);
+  log(`auttons · Claude Code ${version}`);
 
   // ---------------------------------------------------------------- live dashboard
   writeFileSync(join(outDir, 'run-options.json'), JSON.stringify({
@@ -221,7 +224,7 @@ async function main() {
     writeFileSync(mapFile, JSON.stringify(rawMap, null, 2));
     if (Array.isArray(rawMap.servers) && rawMap.servers.length) {
       const s = saveDiscoveredServers(cwd, rawMap.servers, 'map');
-      log(`Servers the app needs (from the code): ${s.map((x) => x.name).join(', ')}. See them with "testthrough servers --check".`);
+      log(`Servers the app needs (from the code): ${s.map((x) => x.name).join(', ')}. See them with "auttons servers --check".`);
     }
   }
   const { map, elements } = normalizeMap(rawMap);
@@ -233,7 +236,7 @@ async function main() {
 
   // ---------------------------------------------------------------- start the app
   events.emit('phase', { name: 'app', label: 'Starting the app' });
-  // The UI as the code says to run it, on the port testthrough chose for it, unless --url/--start say otherwise.
+  // The UI as the code says to run it, on the port auttons chose for it, unless --url/--start say otherwise.
   const fe = opt('url') || opt('start') ? null
     : (await resolveServers(serverList({ repoDir: cwd, cfg }), cwd)).find((s) => s.kind === 'frontend' && s.command);
   let url = opt('url') || fe?.url || null;
@@ -382,7 +385,7 @@ async function main() {
 }
 
 /**
- * testthrough trace: tests the chosen elements one at a time and, for each
+ * auttons trace: tests the chosen elements one at a time and, for each
  * failure, asks why and at which hop of the element's code trace it breaks.
  * Results merge into trace-results.json, newest per element, so repeated
  * traces build up one picture the dashboard shows on the Traces view.
@@ -511,7 +514,7 @@ async function traceElements(c) {
   }
   const n = (s) => results.filter((r) => r.status === s).length;
   log(`\n${n('pass')} passed, ${n('fail')} failed, ${n('blocked')} blocked, ${n('not run')} not run. Cost $${spend.cost.toFixed(2)}.`);
-  log(`Report: ${join(outDir, 'trace-report.md')}\nOn the dashboard: testthrough dashboard, Traces view.`);
+  log(`Report: ${join(outDir, 'trace-report.md')}\nOn the dashboard: auttons dashboard, Traces view.`);
   if (sessionResults.length) events.emit('tokens', { tokens: summarizeTokens(sessionResults) });
 
   process.exit(n('fail') && budget !== 0 && o['fail-on'] !== 'never' ? 1 : 0);
@@ -519,7 +522,7 @@ async function traceElements(c) {
 
 /**
  * Signs in once and keeps the browser's login (cookies, local storage) in
- * .testthrough/auth-state.json, owner-only, for 12 hours. Every trace session
+ * .auttons/auth-state.json, owner-only, for 12 hours. Every trace session
  * starts signed in from it instead of signing in again. Returns its path, or
  * null when there is no test account or the sign-in did not work.
  */
@@ -596,7 +599,7 @@ function traceMarkdown(results, elements, url, cost) {
 }
 
 /**
- * testthrough servers: one read-only Claude Code session (Sonnet, Read/Glob/Grep
+ * auttons servers: one read-only Claude Code session (Sonnet, Read/Glob/Grep
  * only, nothing runs) reads the repository and lists every server its web app
  * needs locally, with how to start each and where in the code it found that.
  * --check only prints the saved list with what is up.
@@ -617,7 +620,7 @@ async function serversCommand(o) {
   if (o.check) return show();
 
   claudeInstalled() || die('Claude Code is not installed.');
-  const outDir = join(cwd, '.testthrough');
+  const outDir = join(cwd, '.auttons');
   mkdirSync(outDir, { recursive: true });
   ignoreOutputDir(cwd);
   const { plumbline, graphOnly } = await codeGraph(o, cfg);
@@ -635,10 +638,10 @@ async function serversCommand(o) {
   await show();
 }
 
-/** `testthrough data`: the database as the code describes it, checked against the code and the database itself. */
+/** `auttons data`: the database as the code describes it, checked against the code and the database itself. */
 async function dataCommand(o) {
   const cwd = process.cwd();
-  const outDir = join(cwd, '.testthrough');
+  const outDir = join(cwd, '.auttons');
   mkdirSync(outDir, { recursive: true });
   ignoreOutputDir(cwd);
   let cfg = {};
@@ -660,7 +663,7 @@ async function dataCommand(o) {
     saveSchema(cwd, found);
     log(`\nFound ${found.tables.length} table(s), $${(res.costUsd || 0).toFixed(2)}. Saved to ${join(outDir, 'schema.json')}`);
   }
-  const schema = loadSchema(cwd) || die('No schema yet. Run "testthrough data" first.');
+  const schema = loadSchema(cwd) || die('No schema yet. Run "auttons data" first.');
 
   if (o.seed) {
     const target = servers.find((s) => s.id === schema.seed?.server) || servers.find((s) => s.kind === 'backend');
@@ -671,7 +674,7 @@ async function dataCommand(o) {
     for (const s of r.steps) if (!s.ok && !s.skipped) log(`  ✗ ${s.name}: ${s.error || `HTTP ${s.status}`} ${s.response ? `\n    ${s.response.slice(0, 200)}` : ''}`);
     log(r.ok ? '\nDone.' : '\nStopped at the first failed step; nothing after it was sent.');
     if (r.added) log(`Rows added: ${Object.entries(r.added).map(([t, n]) => `${t} +${n}`).join(', ') || 'none'}`);
-    if (r.account) log(`Test account: ${r.account} (password saved owner-only in .testthrough/test-account.json; tests sign in with it)`);
+    if (r.account) log(`Test account: ${r.account} (password saved owner-only in .auttons/test-account.json; tests sign in with it)`);
   }
 
   const code = checkAgainstCode(cwd, schema);
@@ -686,7 +689,7 @@ async function dataCommand(o) {
     log(`\n${t.code.ok ? '✓' : '✗'} ${t.name}${l ? `  (${l.count} rows)` : ''}  ${t.evidence || ''}${t.code.ok ? '' : `  ← ${t.code.why}`}`);
     for (const c of t.columns) log(`    ${c.code.ok ? '✓' : '✗'} ${c.name}  ${c.type || ''}${c.primaryKey ? ' PK' : ''}${c.references ? ` → ${c.references}` : ''}${c.nullable === false ? ' NOT NULL' : ''}${c.code.ok ? '' : `  ← ${c.code.why}`}`);
   }
-  log('\nRows: testthrough dashboard, Data view.');
+  log('\nRows: auttons dashboard, Data view.');
 }
 /** The ByteBell graph for a read-only session, when PLUMBLINE_* (or the config) sets it up; checked before any spend. */
 async function codeGraph(o, cfg) {
@@ -703,9 +706,9 @@ const opt0 = (v, d) => (v === undefined || v === null || v === '' ? d : v);
  * them to report.json / report.md, and sends them to an open dashboard.
  */
 function tokensCommand() {
-  const outDir = join(process.cwd(), '.testthrough');
+  const outDir = join(process.cwd(), '.auttons');
   const files = existsSync(outDir) ? readdirSync(outDir).filter((f) => /^transcript-.*\.jsonl$/.test(f)).sort() : [];
-  if (!files.length) die(`No transcripts in ${outDir}. Run testthrough first.`);
+  if (!files.length) die(`No transcripts in ${outDir}. Run auttons first.`);
   const sessions = files.map((f) => {
     const name = f === 'transcript-map.jsonl' ? 'map' : `b${f.match(/(\d+)/)?.[1]}`;
     return analyzeTranscript(readFileSync(join(outDir, f), 'utf8'), name, { describeTool, contextKind });
@@ -761,12 +764,12 @@ function repoName(cwd) {
   try { return JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).name || basename(cwd); } catch { return basename(cwd); }
 }
 
-/** Keeps .testthrough/ (map, reports, screenshots, transcripts, MCP configs) out of git. */
+/** Keeps .auttons/ (map, reports, screenshots, transcripts, MCP configs) out of git. */
 function ignoreOutputDir(cwd) {
   if (!existsSync(join(cwd, '.git'))) return;
   const gi = join(cwd, '.gitignore');
   const current = existsSync(gi) ? readFileSync(gi, 'utf8') : '';
-  if (!/^\.testthrough\/?$/m.test(current)) appendFileSync(gi, `${current && !current.endsWith('\n') ? '\n' : ''}.testthrough/\n`);
+  if (!/^\.auttons\/?$/m.test(current)) appendFileSync(gi, `${current && !current.endsWith('\n') ? '\n' : ''}.auttons/\n`);
 }
 
 main().catch((e) => die(e.stack || e.message));

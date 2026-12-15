@@ -1,4 +1,4 @@
-# testthrough
+# auttons
 
 Claude Code reads your UI code, works out what a user can click, then clicks through every flow in a real browser and reports what is broken in the UI and the API.
 
@@ -13,28 +13,28 @@ No account and no API key: it runs on your own Claude Code.
    ```
 2. In your app's repository:
    ```sh
-   npm install -D testthrough
-   npx testthrough run
+   npm install -D auttons
+   npx auttons run
    ```
 
 `run` starts your app with its `dev` (or `start`) script, waits until it answers, then hands Claude Code a headless Chrome through the Playwright MCP server. Watch it live with `--headed`.
 
 ## What happens in a run
 
-1. **Map**: one Claude Code session reads the code and writes `.testthrough/flowmap.json`: every page, every interactive element, its handler, the API calls it makes and the backend line that serves them, grouped into user flows. Repositories over 2,500 files are mapped through the Plumbline code graph when `PLUMBLINE_MCP_URL` and `PLUMBLINE_TOKEN` are set.
+1. **Map**: one Claude Code session reads the code and writes `.auttons/flowmap.json`: every page, every interactive element, its handler, the API calls it makes and the backend line that serves them, grouped into user flows. Repositories over 2,500 files are mapped through the Plumbline code graph when `PLUMBLINE_MCP_URL` and `PLUMBLINE_TOKEN` are set.
 2. **Test**: the flows are split into batches; each batch gets its own Claude Code session and browser (`--parallel` runs several at once). Every mapped element is clicked at least once, including the unhappy paths (empty forms, bad input).
 3. **Check**: after each flow it reads the browser console and the network log. Any 4xx/5xx, failed request, uncaught error, dead button, blank page or 404 link is a finding.
-4. **Report**: `.testthrough/report.md` and `report.json`, with steps to reproduce, evidence, the frontend and backend source lines, and coverage (mapped elements exercised). Screenshots go in `.testthrough/artifacts/`. `--reuse-map` re-tests without mapping again.
+4. **Report**: `.auttons/report.md` and `report.json`, with steps to reproduce, evidence, the frontend and backend source lines, and coverage (mapped elements exercised). Screenshots go in `.auttons/artifacts/`. `--reuse-map` re-tests without mapping again.
 
 ## Trace single elements: why and where it fails
 
 ```sh
-npx testthrough trace "Save" "Sign in"     # elements whose label or id matches
-npx testthrough trace --failed             # everything that failed last time
-npx testthrough trace                      # every button in the map
+npx auttons trace "Save" "Sign in"     # elements whose label or id matches
+npx auttons trace --failed             # everything that failed last time
+npx auttons trace                      # every button in the map
 ```
 
-`trace` uses the saved map. It tests each element on its own: it opens the page, uses the element, and checks the network and console. For each failure it walks the element's trace (UI → handler → API client → route → server → storage) to the first hop that broke. Then it reads that code and says **why** it fails and **where** (file:line). Results go to `.testthrough/trace-report.md` and build up in `trace-results.json`, newest per element.
+`trace` uses the saved map. It tests each element on its own: it opens the page, uses the element, and checks the network and console. For each failure it walks the element's trace (UI → handler → API client → route → server → storage) to the first hop that broke. Then it reads that code and says **why** it fails and **where** (file:line). Results go to `.auttons/trace-report.md` and build up in `trace-results.json`, newest per element.
 
 On the dashboard's Traces view, every element shows its path through the code. **Test this element** or **Trace these** (the filtered list, up to 50) start the same thing from the page.
 
@@ -58,7 +58,7 @@ Claude Code may only read files and drive the browser. It cannot edit your code 
 --dry-run            Print the Claude Code command and prompt only
 ```
 
-Or put them in `testthrough.config.json`:
+Or put them in `auttons.config.json`:
 
 ```json
 {
@@ -69,6 +69,6 @@ Or put them in `testthrough.config.json`:
 }
 ```
 
-Use `TESTTHROUGH_LOGIN_EMAIL` / `TESTTHROUGH_LOGIN_PASSWORD` to keep the test account out of the repository.
+Use `AUTTONS_LOGIN_EMAIL` / `AUTTONS_LOGIN_PASSWORD` to keep the test account out of the repository.
 
 Run it against local or staging builds only, never production.

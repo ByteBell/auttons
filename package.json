@@ -1,5 +1,5 @@
 {
-  "name": "testthrough-monorepo",
+  "name": "auttons-monorepo",
   "private": true,
   "version": "0.1.0",
   "description": "A harness that connects with your code and finds out what is not working",
@@ -9,7 +9,7 @@
     "cli"
   ],
   "scripts": {
-    "cli": "node cli/bin/testthrough.js"
+    "cli": "node cli/bin/auttons.js"
   },
   "engines": {
     "node": ">=22.5"

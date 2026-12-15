@@ -13,12 +13,12 @@ import { assignIssueIds, assignTraceIds, testIds, mapElementIds } from './issuei
 import { loadSchema, loadSeedLog, checkAgainstCode, readSqlite, databaseFile, compare, publicSeed, testAccount } from './data.js';
 
 const PAGE = readFileSync(new URL('./dashboard.html', import.meta.url), 'utf8');
-const CLI = fileURLToPath(new URL('../bin/testthrough.js', import.meta.url));
+const CLI = fileURLToPath(new URL('../bin/auttons.js', import.meta.url));
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8' };
 
-// ByteBell's hosted code-graph MCP endpoint; PLUMBLINE_MCP_URL or TESTTHROUGH_GRAPH_URL override it.
-const DEFAULT_GRAPH_URL = process.env.TESTTHROUGH_GRAPH_URL || 'https://bytebell.ai/mcp';
-const RUNS = { local: '', graph: 'graph' };   // run name -> folder under .testthrough/
+// ByteBell's hosted code-graph MCP endpoint; PLUMBLINE_MCP_URL or AUTTONS_GRAPH_URL override it.
+const DEFAULT_GRAPH_URL = process.env.AUTTONS_GRAPH_URL || 'https://bytebell.ai/mcp';
+const RUNS = { local: '', graph: 'graph' };   // run name -> folder under .auttons/
 
 /** Tails one events.jsonl and fans its lines out to SSE clients. */
 /** Gives each issue in an event its BUG-n (runs from before IDs existed get them here, from the same registry). */
@@ -186,7 +186,7 @@ function mapCalls(dir) {
 const countBy = (list = [], key) => list.reduce((m, x) => ((m[x[key]] = (m[x[key]] || 0) + 1), m), {});
 
 /**
- * Serves the dashboard for one repository's .testthrough folder on localhost:
+ * Serves the dashboard for one repository's .auttons folder on localhost:
  * live events for each run, screenshots, a Compare view, and a button that
  * starts a graph-only run with a Plumbline token typed into the page.
  */
@@ -224,7 +224,7 @@ export function startDashboard({ outDir, port = 4800 }) {
       ...process.env,
       PLUMBLINE_MCP_URL: url, PLUMBLINE_TOKEN: token,   // the token lives in this child's environment only
       ...(repo ? { PLUMBLINE_REPO: repo } : {}),
-      ...(opts.credentials?.email ? { TESTTHROUGH_LOGIN_EMAIL: opts.credentials.email, TESTTHROUGH_LOGIN_PASSWORD: opts.credentials.password || '' } : {}),
+      ...(opts.credentials?.email ? { AUTTONS_LOGIN_EMAIL: opts.credentials.email, AUTTONS_LOGIN_PASSWORD: opts.credentials.password || '' } : {}),
     };
     mkdirSync(dirFor('graph'), { recursive: true });
     const logStream = createWriteStream(join(dirFor('graph'), 'cli.log'));
@@ -238,8 +238,8 @@ export function startDashboard({ outDir, port = 4800 }) {
     if (early !== null) {
       graphChild = null;   // nothing is running: the next start must not be refused
       let out = ''; try { out = readFileSync(join(dirFor('graph'), 'cli.log'), 'utf8'); } catch {}
-      const lines = out.split('\n').filter(Boolean); const at = lines.findIndex((l) => /^testthrough:/.test(l));
-      return [500, { error: (at >= 0 ? lines.slice(at) : lines.slice(-6)).join('\n').replace(/^testthrough:\s*/, '') || `The graph run stopped (exit ${early}).` }];
+      const lines = out.split('\n').filter(Boolean); const at = lines.findIndex((l) => /^auttons:/.test(l));
+      return [500, { error: (at >= 0 ? lines.slice(at) : lines.slice(-6)).join('\n').replace(/^auttons:\s*/, '') || `The graph run stopped (exit ${early}).` }];
     }
     graphChild.on('close', () => { graphChild = null; });
     return [202, { ok: true }];
@@ -270,7 +270,7 @@ export function startDashboard({ outDir, port = 4800 }) {
     try { discoverLog = readFileSync(join(root, 'servers-discovery.log'), 'utf8').split('\n').filter(Boolean).slice(-4).join('\n'); } catch {}
     return { servers: list, discovered: found ? { at: found.foundAt, source: found.source, count: found.servers.length } : null, discovering: !!discoverChild, discoverLog };
   }
-  /** Runs `testthrough servers`: a read-only Claude Code session that finds the servers in the code. */
+  /** Runs `auttons servers`: a read-only Claude Code session that finds the servers in the code. */
   function discoverServers() {
     if (discoverChild) return [409, { error: 'Already looking.' }];
     const log = createWriteStream(join(root, 'servers-discovery.log'));
@@ -286,10 +286,10 @@ export function startDashboard({ outDir, port = 4800 }) {
     if (procs.get(id)?.child) return [409, { error: 'Already started from this page.' }];
     const st = await check(s);
     if (st.up) return [409, { error: `Something already answers at ${s.url || `port ${s.port}`}.` }];
-    if (st.blockedBy) return [409, { error: `Port ${s.port} is held by ${st.blockedBy.command} (pid ${st.blockedBy.pid}). ${s.name} needs that port, as its code says. Free the port first; testthrough will not move it to another one.` }];
+    if (st.blockedBy) return [409, { error: `Port ${s.port} is held by ${st.blockedBy.command} (pid ${st.blockedBy.pid}). ${s.name} needs that port, as its code says. Free the port first; auttons will not move it to another one.` }];
     mkdirSync(join(root, 'servers'), { recursive: true });
     const file = createWriteStream(join(root, 'servers', `${id}.log`), { flags: 'a' });
-    // The command is the user's own, from testthrough.config.json; run it as their npm scripts run.
+    // The command is the user's own, from auttons.config.json; run it as their npm scripts run.
     const child = spawn(s.command, { cwd: s.cwd, env: { ...process.env, ...s.env }, shell: true, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const rec = { child, pid: child.pid, startedAt: Date.now(), exit: null, log: [`$ ${s.command}`] };
     procs.set(id, rec);
@@ -357,7 +357,7 @@ export function startDashboard({ outDir, port = 4800 }) {
   }
 
   let traceChild = null, traceError = null;
-  /** Starts `testthrough trace --ids ...` for elements picked on the Traces view (local-search runs only). */
+  /** Starts `auttons trace --ids ...` for elements picked on the Traces view (local-search runs only). */
   async function startTraceRun(body) {
     if (traceChild) return [409, { error: 'A trace is already running.' }];
     // Same check the CLI makes, done here so the page can say what is missing instead of a run that dies unseen.
@@ -378,7 +378,7 @@ export function startDashboard({ outDir, port = 4800 }) {
     if (body.headed) args.push('--headed');   // a visible Chrome window on this machine
     const add = (flag, v) => { if (v !== null && v !== undefined && v !== '') args.push(flag, String(v)); };
     add('--start', opts.start); add('--url', liveApp || opts.url); add('--model', opts.model); add('--browser', opts.browser);
-    const env = { ...process.env, ...(opts.credentials?.email && !testAccount(repoDir) ? { TESTTHROUGH_LOGIN_EMAIL: opts.credentials.email, TESTTHROUGH_LOGIN_PASSWORD: opts.credentials.password || '' } : {}) };
+    const env = { ...process.env, ...(opts.credentials?.email && !testAccount(repoDir) ? { AUTTONS_LOGIN_EMAIL: opts.credentials.email, AUTTONS_LOGIN_PASSWORD: opts.credentials.password || '' } : {}) };
     const logStream = createWriteStream(join(root, 'trace-cli.log'));
     traceChild = spawn(process.execPath, args, { cwd: repoDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
     traceChild.stdout.pipe(logStream);
@@ -388,8 +388,8 @@ export function startDashboard({ outDir, port = 4800 }) {
       if (code) {   // it stopped early: keep the reason it printed, for the Traces view
         let out = ''; try { out = readFileSync(join(root, 'trace-cli.log'), 'utf8'); } catch {}
         const lines = out.split('\n').filter(Boolean);
-        const at = lines.findIndex((l) => /^testthrough:/.test(l));
-        traceError = { at: Date.now(), ids, message: (at >= 0 ? lines.slice(at) : lines.slice(-8)).join('\n').replace(/^testthrough:\s*/, '') || `The trace stopped (exit ${code}).` };
+        const at = lines.findIndex((l) => /^auttons:/.test(l));
+        traceError = { at: Date.now(), ids, message: (at >= 0 ? lines.slice(at) : lines.slice(-8)).join('\n').replace(/^auttons:\s*/, '') || `The trace stopped (exit ${code}).` };
       }
     });
     return [202, { ok: true, budget }];
@@ -425,7 +425,7 @@ export function startDashboard({ outDir, port = 4800 }) {
     if (url.pathname === '/api/servers' && req.method === 'GET') return json(200, await serverStatus());
     if (url.pathname === '/api/data' && req.method === 'GET') return json(200, await dataStatus());
     if ((url.pathname === '/api/data/discover' || url.pathname === '/api/data/seed') && req.method === 'POST') {
-      if (req.headers['x-testthrough-nonce'] !== nonce) return json(403, { error: 'Open the dashboard page to do this.' });
+      if (req.headers['x-auttons-nonce'] !== nonce) return json(403, { error: 'Open the dashboard page to do this.' });
       if (url.pathname.endsWith('/seed')) {   // the server it writes through must be up, else say so now
         const schema = loadSchema(repoDir);
         if (!schema?.seed) return json(400, { error: 'No dummy-data plan yet. Read the code first.' });
@@ -436,12 +436,12 @@ export function startDashboard({ outDir, port = 4800 }) {
       return json(status, out);
     }
     if (url.pathname === '/api/servers/discover' && req.method === 'POST') {
-      if (req.headers['x-testthrough-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
+      if (req.headers['x-auttons-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
       const [status, out] = discoverServers();
       return json(status, out);
     }
     if ((url.pathname === '/api/servers/start' || url.pathname === '/api/servers/stop') && req.method === 'POST') {
-      if (req.headers['x-testthrough-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
+      if (req.headers['x-auttons-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
       let raw = '';
       for await (const c of req) { raw += c; if (raw.length > 1000) return json(413, { error: 'Too large' }); }
       let id;
@@ -451,7 +451,7 @@ export function startDashboard({ outDir, port = 4800 }) {
     }
     if ((url.pathname === '/api/graph-run' || url.pathname === '/api/trace-run') && req.method === 'POST') {
       // A custom header plus a page-only nonce: other websites cannot start a paid run here.
-      if (req.headers['x-testthrough-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
+      if (req.headers['x-auttons-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
       let raw = '';
       for await (const c of req) { raw += c; if (raw.length > 10_000) return json(413, { error: 'Too large' }); }
       let body;
@@ -480,7 +480,7 @@ export function startDashboard({ outDir, port = 4800 }) {
     res.end();
   });
 
-  // One fixed port. If a testthrough dashboard already has it, use that one (it shows the same runs);
+  // One fixed port. If a auttons dashboard already has it, use that one (it shows the same runs);
   // if anything else has it, say so instead of quietly moving to another port.
   return new Promise((resolvePromise, reject) => {
     server.once('error', async (e) => {
@@ -489,7 +489,7 @@ export function startDashboard({ outDir, port = 4800 }) {
         const r = await fetch(`http://127.0.0.1:${port}/info`, { signal: AbortSignal.timeout(1500) });
         const info = await r.json();
         if ('defaultGraphUrl' in info) {
-          if (info.repoUrl && info.repoUrl !== repoUrl(repoDir)) return reject(new Error(`Port ${port} has the testthrough dashboard of another repository (${info.repoUrl}). Stop it, or use --port.`));
+          if (info.repoUrl && info.repoUrl !== repoUrl(repoDir)) return reject(new Error(`Port ${port} has the auttons dashboard of another repository (${info.repoUrl}). Stop it, or use --port.`));
           return resolvePromise({ url: `http://localhost:${port}`, reused: true, close() {} });
         }
       } catch {}

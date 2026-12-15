@@ -34,7 +34,7 @@ export function summarizeTokens(sessions) {
 }
 
 /**
- * Re-reads one saved transcript (.testthrough/transcript-*.jsonl, the raw
+ * Re-reads one saved transcript (.auttons/transcript-*.jsonl, the raw
  * stream-json lines) and returns the same figures runClaude collects live.
  */
 export function analyzeTranscript(text, session, { describeTool, contextKind }) {

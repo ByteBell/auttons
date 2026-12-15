@@ -1,5 +1,5 @@
-export const MAP_TAG = 'testthrough-flowmap';
-export const REPORT_TAG = 'testthrough-report';
+export const MAP_TAG = 'auttons-flowmap';
+export const REPORT_TAG = 'auttons-report';
 
 const extractJson = (text, tag) => {
   const m = text.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
@@ -9,11 +9,11 @@ const extractJson = (text, tag) => {
 };
 export const parseFlowMap = (text) => extractJson(text, MAP_TAG);
 export const parseBatchReport = (text) => extractJson(text, REPORT_TAG);
-export const TRACE_TAG = 'testthrough-trace';
+export const TRACE_TAG = 'auttons-trace';
 export const parseTraceReport = (text) => extractJson(text, TRACE_TAG);
-export const SERVERS_TAG = 'testthrough-servers';
+export const SERVERS_TAG = 'auttons-servers';
 export const parseServers = (text) => extractJson(text, SERVERS_TAG);
-export const DATA_TAG = 'testthrough-data';
+export const DATA_TAG = 'auttons-data';
 export const parseData = (text) => extractJson(text, DATA_TAG);
 
 // ---------------------------------------------------------------- the app's database, read from its code
@@ -61,11 +61,11 @@ export const DATA_SCHEMA = `{
 
 export const DATA_RULES = `Rules:
 - Read the CURRENT schema from the production code: the newest migration state (a LATEST/schema file, or every migration in order), ORM models or schema definitions. Not from tests or fixtures. When engines differ (sqlite/postgres/mysql), describe the one the local dev setup uses.
-- Every table and every column carries "evidence": the exact file:line you read that defines it. testthrough opens that line and checks the name is there, so it must be exact. Do not list a table or column you did not see in the code.
+- Every table and every column carries "evidence": the exact file:line you read that defines it. auttons opens that line and checks the name is there, so it must be exact. Do not list a table or column you did not see in the code.
 - "seed" makes realistic dummy data THROUGH THE APP'S OWN API, so the production code validates every row: create the test account first (it signs in to the UI later), then a handful of rows for each main table a user can create (5-10 total per table is enough), using the real request shapes from the handlers and their request types.
 - Send each request exactly as the HTTP layer reads it. For gRPC-gateway / google.api.http routes: body: "*" means the JSON body is the whole request message; body: "<field>" means the JSON body is ONLY that field's message (not wrapped in {"<field>": ...}), and the other request fields (ids such as memoId, spaceId) go in the query string of "path". Use the JSON names the gateway emits (lowerCamelCase unless the code sets proto names).
-- Use {{password}} wherever the test account's password goes; testthrough fills in a fresh one. Capture tokens/cookies a later step needs and use them as {{name}}.
-- Paths only, no host: testthrough sends them to the local "server" (it knows the port). Never a production URL. No deletes, no admin actions beyond creating the first account.
+- Use {{password}} wherever the test account's password goes; auttons fills in a fresh one. Capture tokens/cookies a later step needs and use them as {{name}}.
+- Paths only, no host: auttons sends them to the local "server" (it knows the port). Never a production URL. No deletes, no admin actions beyond creating the first account.
 - Do not run anything and do not open the database: only read code.`;
 
 export function buildDataPrompt({ servers = [], plumbline, graphOnly } = {}) {
@@ -110,7 +110,7 @@ export const SERVERS_RULES = `Rules for "servers":
 - List every process that must run for the UI to work in local development: the frontend dev server (exactly one, kind "frontend"), each backend or API, databases, caches, queues and workers.
 - Find them in the code, not by guessing: package.json scripts, the dev proxy (vite/webpack/next config, DEV_* env vars), docker-compose/compose files, Procfile, Makefile, cmd/ or main entry points, .env.example, README/CONTRIBUTING run instructions, CI files that start services.
 - Commands are what the repository itself says to run. Prefer the plain local command over Docker unless Docker is the only documented way. Make the frontend point at the backend's port when the dev proxy needs it (e.g. an env var on the frontend command).
-- "command" runs inside "cwd": do not start it with "cd <cwd> &&". Use the repository's own default ports; testthrough picks another free port itself when one is taken, and rewrites the URLs and env values that point at it.
+- "command" runs inside "cwd": do not start it with "cd <cwd> &&". Use the repository's own default ports; auttons picks another free port itself when one is taken, and rewrites the URLs and env values that point at it.
 - "setPort" says how the code lets the port change (a CLI flag or an env var it reads), from the code you read. Leave it out when the port is hard-coded.
 - "evidence" lists the file:line references you actually read for each server.
 - A database the backend creates itself (embedded SQLite) is not a separate server: say so in the backend's notes instead.`;
@@ -138,10 +138,10 @@ ${SERVERS_SCHEMA}`;
 
 // ---------------------------------------------------------------- system prompts
 
-export const MAP_SYSTEM = `You are testthrough's mapper. You read a web app's source code and produce a complete, machine-readable map of everything a user can do in its UI: every page, every interactive element, the handler behind it, the API calls it makes and the backend code that serves them.
+export const MAP_SYSTEM = `You are auttons's mapper. You read a web app's source code and produce a complete, machine-readable map of everything a user can do in its UI: every page, every interactive element, the handler behind it, the API calls it makes and the backend code that serves them.
 You cannot edit files, run commands or open a browser. Your only output is the map.`;
 
-export const TEST_SYSTEM = `You are testthrough, a meticulous QA engineer. You test a running web app the way a real user would and report, with evidence, every place the UI or the API behind it does not work.
+export const TEST_SYSTEM = `You are auttons, a meticulous QA engineer. You test a running web app the way a real user would and report, with evidence, every place the UI or the API behind it does not work.
 You can read the source (Read, Glob, Grep) and drive a real browser (mcp__playwright__*). You cannot edit files or run shell commands. Never fix code; only find and report problems.`;
 
 // ---------------------------------------------------------------- map phase
@@ -252,7 +252,7 @@ function compactTrace(el) {
 export function buildTestPrompt({ url, app, flows, elements, credentials, allowDestructive, plumbline, graphOnly, notes, batch }) {
   const creds = credentials?.email
     ? `Test account: "${credentials.email}" / "${credentials.password ?? ''}". Sign in with it whenever a flow needs a signed-in user.`
-    : `No test account was given. If a flow needs a signed-in user, sign up with a throwaway address such as testthrough+s${batch}-<random>@example.com and a strong password, then sign in. If sign-up is impossible, mark those flows "blocked".`;
+    : `No test account was given. If a flow needs a signed-in user, sign up with a throwaway address such as auttons+s${batch}-<random>@example.com and a strong password, then sign in. If sign-up is impossible, mark those flows "blocked".`;
 
   return `The app is running at ${url}. Test the flows below in the browser. You are test session ${batch}; other sessions test other flows, so stay on yours. Make test data look like a real user's ("Weekly groceries", "Q3 planning notes"), with a short random word where a name must be unique; never put session numbers or words like "batch" or "test session" in it.
 
@@ -330,7 +330,7 @@ export function buildTracePrompt({ url, app, elements, credentials, allowDestruc
     ? `The browser starts already signed in as "${credentials.email}" (a saved login). Do not sign in again. Only if you land on a sign-in page, sign in with "${credentials.email}" / "${credentials.password ?? ''}".`
     : credentials?.email
     ? `Test account: "${credentials.email}" / "${credentials.password ?? ''}". Sign in with it whenever an element needs a signed-in user.`
-    : `No test account was given. If an element needs a signed-in user, sign up with a throwaway address such as testthrough+t${batch}-<random>@example.com, then sign in. If that is impossible, mark those elements "blocked".`;
+    : `No test account was given. If an element needs a signed-in user, sign up with a throwaway address such as auttons+t${batch}-<random>@example.com, then sign in. If that is impossible, mark those elements "blocked".`;
   const codeTools = graphOnly
     ? 'the Plumbline tools (the_receipts for exact lines, case_file, interrogation); you have no local file tools'
     : `Read and Grep${plumbline ? ', or the Plumbline tools (mcp__plumbline__*)' : ''}`;

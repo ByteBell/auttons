@@ -6,16 +6,16 @@ import { detectStartCommand } from './devserver.js';
 
 const isLocal = (url) => { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname); } catch { return false; } };
 
-/** What `testthrough servers` (or the map) found in the repository's code, or null before discovery. */
+/** What `auttons servers` (or the map) found in the repository's code, or null before discovery. */
 export function discoveredServers(repoDir) {
-  const file = join(repoDir, '.testthrough', 'servers.json');
+  const file = join(repoDir, '.auttons', 'servers.json');
   if (!existsSync(file)) return null;
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
 }
 
 /** Saves a discovery result: { servers: [...], foundAt, source }. */
 export function saveDiscoveredServers(repoDir, servers, source) {
-  const dir = join(repoDir, '.testthrough');
+  const dir = join(repoDir, '.auttons');
   mkdirSync(dir, { recursive: true });
   const clean = (Array.isArray(servers) ? servers : []).filter((s) => s && s.id).map((s) => ({ ...s, id: String(s.id).replace(/[^\w.-]/g, '-') }));
   writeFileSync(join(dir, 'servers.json'), JSON.stringify({ foundAt: new Date().toISOString(), source, servers: clean }, null, 2));
@@ -27,7 +27,7 @@ export function saveDiscoveredServers(repoDir, servers, source) {
  *
  * The repository's own servers (frontend, backends, databases...) come from
  * discovery: a Claude Code session that reads the code and records where it
- * found each one (.testthrough/servers.json). testthrough adds the Plumbline
+ * found each one (.auttons/servers.json). auttons adds the Plumbline
  * graph when one is set up. A command
  * only ever comes from that discovery file, never from a web request.
  */
@@ -61,7 +61,7 @@ export function serverList({ repoDir, cfg = {}, runOptions = {} }) {
     list.push(normalize({
       id: 'plumbline', name: 'ByteBell Plumbline graph (MCP)', kind: 'remote',
       role: 'The code graph that graph-only runs explore instead of reading files.',
-      url: plumbUrl, command: null, note: 'Remote: needs a token, nothing to start here.', source: 'testthrough',
+      url: plumbUrl, command: null, note: 'Remote: needs a token, nothing to start here.', source: 'auttons',
     }, repoDir));
   }
   templatize(list);
@@ -83,8 +83,8 @@ function orderByDeps(list) {
 
 // ---------------------------------------------------------------- ports
 // The code says which port each server uses, how to change it, and who points at it.
-// testthrough keeps the code's port when it is free, otherwise picks the next free one,
-// rewires every server that points at it, and keeps that choice in .testthrough/ports.json
+// auttons keeps the code's port when it is free, otherwise picks the next free one,
+// rewires every server that points at it, and keeps that choice in .auttons/ports.json
 // so it does not change from one run to the next.
 
 const portRe = (p) => new RegExp(`(?<![\\d])${p}(?![\\d])`, 'g');
@@ -109,7 +109,7 @@ function templatize(list) {
   }
 }
 
-const readPorts = (repoDir) => { try { return JSON.parse(readFileSync(join(repoDir, '.testthrough', 'ports.json'), 'utf8')); } catch { return {}; } };
+const readPorts = (repoDir) => { try { return JSON.parse(readFileSync(join(repoDir, '.auttons', 'ports.json'), 'utf8')); } catch { return {}; } };
 
 /** Can this port be listened on right now (any interface)? */
 function isFree(port) {
@@ -160,8 +160,8 @@ export async function resolveServers(list, repoDir) {
   if (changed.length) {
     const next = { ...saved };
     for (const s of list) if (ports[s.id] !== undefined) next[s.id] = { port: ports[s.id], defaultPort: s.defaultPort, ...(s.moved ? { moved: s.moved } : {}) };
-    mkdirSync(join(repoDir, '.testthrough'), { recursive: true });
-    writeFileSync(join(repoDir, '.testthrough', 'ports.json'), JSON.stringify(next, null, 2));
+    mkdirSync(join(repoDir, '.auttons'), { recursive: true });
+    writeFileSync(join(repoDir, '.auttons', 'ports.json'), JSON.stringify(next, null, 2));
   }
   return list;
 }
@@ -177,8 +177,8 @@ function normalize(s, baseDir) {
   const rel = String(s.cwd || '.').replace(/^\.\/?/, '').replace(/\/$/, '');
   if (command && rel) command = command.replace(new RegExp(`^cd\\s+(\\./)?${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/?\\s*&&\\s*`), '');
   const env = s.env && typeof s.env === 'object' ? s.env : {};
-  // Only the repository's own local servers get their port chosen by testthrough.
-  const movable = (s.source || 'code') !== 'testthrough' && s.kind !== 'remote' && !s.fixedPort && (!url || isLocal(url.replace(/\{port[^}]*\}/g, '1')));
+  // Only the repository's own local servers get their port chosen by auttons.
+  const movable = (s.source || 'code') !== 'auttons' && s.kind !== 'remote' && !s.fixedPort && (!url || isLocal(url.replace(/\{port[^}]*\}/g, '1')));
   return {
     id: String(s.id), name: s.name || s.id, kind: s.kind || 'other', role: s.role || '',
     url: noUrl || /\{port/.test(url || '') ? null : url,
