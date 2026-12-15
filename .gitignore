@@ -1,0 +1,18 @@
+node_modules/
+.DS_Store
+
+# Run output: maps, reports, screenshots, transcripts, MCP configs (can hold a Plumbline token)
+.testthrough/
+
+# Local key database
+server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Third-party repos cloned for testing (memos, actual)
+examples/memos/
+examples/actual/
+
+# Screenshots left by early test runs
+examples/buggy-app/*.png
