@@ -9,7 +9,8 @@ export function claudeInstalled() {
 
 /**
  * Writes one MCP config file for one Claude Code session.
- * playwright: { headed, browser, artifactsDir } gives it a browser;
+ * playwright: { headed, browser, artifactsDir, storageState, saveLogin } gives it a browser;
+ *   storageState starts it signed in (a saved login), saveLogin adds the tool that saves one.
  * plumbline: { url, token } gives it the code graph.
  */
 export function writeMcpConfig(file, { playwright, plumbline }) {
@@ -19,6 +20,8 @@ export function writeMcpConfig(file, { playwright, plumbline }) {
     const args = ['-y', '@playwright/mcp@latest', '--isolated', '--output-dir', playwright.artifactsDir];
     if (!playwright.headed) args.push('--headless');
     if (playwright.browser) args.push('--browser', playwright.browser);
+    if (playwright.storageState) args.push('--storage-state', playwright.storageState);
+    if (playwright.saveLogin) args.push('--caps', 'storage');
     servers.playwright = { command: 'npx', args };
   }
   if (plumbline) servers.plumbline = plumblineMcpEntry(plumbline);

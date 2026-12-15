@@ -11,6 +11,116 @@ export const parseFlowMap = (text) => extractJson(text, MAP_TAG);
 export const parseBatchReport = (text) => extractJson(text, REPORT_TAG);
 export const TRACE_TAG = 'testthrough-trace';
 export const parseTraceReport = (text) => extractJson(text, TRACE_TAG);
+export const SERVERS_TAG = 'testthrough-servers';
+export const parseServers = (text) => extractJson(text, SERVERS_TAG);
+export const DATA_TAG = 'testthrough-data';
+export const parseData = (text) => extractJson(text, DATA_TAG);
+
+// ---------------------------------------------------------------- the app's database, read from its code
+
+export const DATA_SCHEMA = `{
+  "database": {
+    "engine": "sqlite | postgres | mysql | mongodb | other",
+    "path": "~/.memos/memos_dev.db",            // sqlite only: the file the LOCAL DEV setup uses (~ for home, else relative to "cwd")
+    "cwd": ".",                                 // folder "path" is relative to, from the repo root (usually the backend server's cwd)
+    "dsn": "postgres://user:<set me>@localhost:5432/app",   // other engines: the local dev connection string, secrets as "<set me>"
+    "server": "backend",                        // id of the server (from servers.json) that owns the database
+    "schemaFrom": "where the CURRENT schema is defined, in one sentence (e.g. store/migration/sqlite/LATEST.sql, run on first start)",
+    "evidence": ["file:line where the dev path / DSN is chosen"]
+  },
+  "tables": [
+    {
+      "name": "memo",
+      "purpose": "what one row is, in plain words",
+      "evidence": "store/migration/sqlite/LATEST.sql:20",   // the line that creates the table
+      "columns": [
+        { "name": "id", "type": "INTEGER", "primaryKey": true, "nullable": false, "unique": false, "default": null,
+          "references": null,                    // "table.column" for a foreign key (declared, or enforced in code: say which in "note")
+          "evidence": "store/migration/sqlite/LATEST.sql:21",   // the line that defines THIS column
+          "note": "" }
+      ]
+    }
+  ],
+  "seed": {
+    "server": "backend",                        // the server the requests go to
+    "login": { "username": "tester", "password": "{{password}}" },   // the account the steps create; tests sign in with it
+    "steps": [
+      {
+        "name": "Create the first user (the first user becomes the admin)",
+        "method": "POST", "path": "/api/v1/users",
+        "headers": { "Authorization": "Bearer {{token}}" },   // only when the endpoint needs it
+        "body": { "user": { "username": "tester", "role": "ADMIN", "password": "{{password}}" } },
+        "capture": { "token": "json:accessToken" },            // values for later steps: "json:<dot.path>" or "cookie:<name>"
+        "expect": [200, 201],
+        "writes": ["user"],                                    // tables this step adds rows to
+        "evidence": "server/router/api/v1/user_service.go:120"  // the handler that serves this request
+      }
+    ]
+  }
+}`;
+
+export const DATA_RULES = `Rules:
+- Read the CURRENT schema from the production code: the newest migration state (a LATEST/schema file, or every migration in order), ORM models or schema definitions. Not from tests or fixtures. When engines differ (sqlite/postgres/mysql), describe the one the local dev setup uses.
+- Every table and every column carries "evidence": the exact file:line you read that defines it. testthrough opens that line and checks the name is there, so it must be exact. Do not list a table or column you did not see in the code.
+- "seed" makes realistic dummy data THROUGH THE APP'S OWN API, so the production code validates every row: create the test account first (it signs in to the UI later), then a handful of rows for each main table a user can create (5-10 total per table is enough), using the real request shapes from the handlers and their request types.
+- Use {{password}} wherever the test account's password goes; testthrough fills in a fresh one. Capture tokens/cookies a later step needs and use them as {{name}}.
+- Paths only, no host: testthrough sends them to the local "server" (it knows the port). Never a production URL. No deletes, no admin actions beyond creating the first account.
+- Do not run anything and do not open the database: only read code.`;
+
+export function buildDataPrompt({ servers = [] } = {}) {
+  return `Read this repository's code and describe its database for local development: which database the app uses and where, its full current schema, and a plan to fill it with realistic dummy data through the app's own API. Read the code; do not run anything.
+
+Servers found in the code earlier (use these ids for "server"):
+${servers.map((s) => `- ${s.id}: ${s.name} [${s.kind}]${s.url ? ` ${s.url}` : ''}${s.cwd ? ` (runs in ${s.cwd})` : ''}`).join('\n') || '- (none found yet)'}
+
+${DATA_RULES}
+
+End your final message with one JSON object between <${DATA_TAG}> and </${DATA_TAG}> tags (no comments in the JSON), in this shape:
+
+${DATA_SCHEMA}`;
+}
+
+// ---------------------------------------------------------------- servers the app needs, found in its code
+
+export const SERVERS_SCHEMA = `{
+  "servers": [
+    {
+      "id": "backend",                          // short, unique
+      "name": "Go API server",
+      "kind": "frontend | backend | database | cache | queue | worker | other",
+      "role": "what it does for the app, in one plain sentence",
+      "command": "go run ./cmd/server --port 8081",   // how a developer starts it locally, from the repo's own scripts/docs
+      "cwd": ".",                               // folder to run the command in, relative to the repo root
+      "url": "http://localhost:8081",           // where it answers once up (for a database: leave out, give "port")
+      "port": 8081,                             // the repository's own default port
+      "setPort": "--port",                      // how to start it on another port: a flag ("--port", "-p") or "env:PORT"; leave out if it cannot move
+      "env": { "API_URL": "http://localhost:8081" },   // only values the dev setup needs; a secret becomes "<set me>"
+      "dependsOn": ["db"],                      // ids that must be up first
+      "required": true,                         // false if the UI works without it (e.g. optional AI service)
+      "evidence": ["web/vite.config.ts:14", "cmd/server/main.go:30"],
+      "notes": "anything a person should know before starting it (first start compiles, needs Docker, ...)"
+    }
+  ]
+}`;
+
+export const SERVERS_RULES = `Rules for "servers":
+- List every process that must run for the UI to work in local development: the frontend dev server (exactly one, kind "frontend"), each backend or API, databases, caches, queues and workers.
+- Find them in the code, not by guessing: package.json scripts, the dev proxy (vite/webpack/next config, DEV_* env vars), docker-compose/compose files, Procfile, Makefile, cmd/ or main entry points, .env.example, README/CONTRIBUTING run instructions, CI files that start services.
+- Commands are what the repository itself says to run. Prefer the plain local command over Docker unless Docker is the only documented way. Make the frontend point at the backend's port when the dev proxy needs it (e.g. an env var on the frontend command).
+- "command" runs inside "cwd": do not start it with "cd <cwd> &&". Use the repository's own default ports; testthrough picks another free port itself when one is taken, and rewrites the URLs and env values that point at it.
+- "setPort" says how the code lets the port change (a CLI flag or an env var it reads), from the code you read. Leave it out when the port is hard-coded.
+- "evidence" lists the file:line references you actually read for each server.
+- A database the backend creates itself (embedded SQLite) is not a separate server: say so in the backend's notes instead.`;
+
+export function buildServersPrompt() {
+  return `Find every server this repository's web app needs running locally so its UI works end to end, and how to start each one. Read the code; do not run anything.
+
+${SERVERS_RULES}
+
+End your final message with one JSON object between <${SERVERS_TAG}> and </${SERVERS_TAG}> tags (no comments in the JSON), in this shape:
+
+${SERVERS_SCHEMA}`;
+}
 
 // ---------------------------------------------------------------- system prompts
 
@@ -107,7 +217,12 @@ ${how}
 ${focus ? `\nThe user cares most about: ${focus}. Map those areas in full detail first.\n` : ''}${notes ? `\nNotes from the user:\n${notes}\n` : ''}
 ${MAP_RULES}
 
-End your final message with the map as one JSON object between <${MAP_TAG}> and </${MAP_TAG}> tags, in this shape (no comments in your JSON):
+Also record the servers the app needs, under a top-level "servers" key in the map, shaped like this:
+${SERVERS_SCHEMA}
+
+${SERVERS_RULES}
+
+End your final message with the map as one JSON object between <${MAP_TAG}> and </${MAP_TAG}> tags, in this shape (no comments in your JSON), plus the "servers" key above:
 
 ${MAP_SCHEMA}`;
 }
@@ -189,8 +304,17 @@ Severity: critical = a core flow is unusable or data is lost; major = a feature 
 
 // ---------------------------------------------------------------- trace phase: one element at a time
 
-export function buildTracePrompt({ url, app, elements, credentials, allowDestructive, plumbline, graphOnly, notes, batch }) {
-  const creds = credentials?.email
+/** A short session that signs in once and saves the browser's login for the trace sessions. */
+export function buildLoginPrompt({ url, credentials }) {
+  return `Open ${url} and sign in with the test account "${credentials.email}" / "${credentials.password ?? ''}". Do nothing else in the app.
+When you are signed in (you see the app itself, not a sign-in page), call browser_storage_state with no arguments.
+Then reply with one line: SIGNED-IN, or FAILED: and the reason.`;
+}
+
+export function buildTracePrompt({ url, app, elements, credentials, allowDestructive, plumbline, graphOnly, notes, batch, signedIn }) {
+  const creds = signedIn && credentials?.email
+    ? `The browser starts already signed in as "${credentials.email}" (a saved login). Do not sign in again. Only if you land on a sign-in page, sign in with "${credentials.email}" / "${credentials.password ?? ''}".`
+    : credentials?.email
     ? `Test account: "${credentials.email}" / "${credentials.password ?? ''}". Sign in with it whenever an element needs a signed-in user.`
     : `No test account was given. If an element needs a signed-in user, sign up with a throwaway address such as testthrough+t${batch}-<random>@example.com, then sign in. If that is impossible, mark those elements "blocked".`;
   const codeTools = graphOnly
@@ -205,6 +329,7 @@ Elements (id, label, page, what it should do, and its trace: the path through th
 ${JSON.stringify(elements.map(compactTrace), null, 1)}
 
 For each element, in order:
+0. If the element has "reportedBugs", replay each one FIRST, exactly: the same steps and the same kind of input (e.g. a plain text search, not an expression, if that is what the steps say). The element passes only if every reported bug's steps now do what "expected" says. Testing a different case that happens to work is not a pass. Say in "happened" which reported steps you replayed and what you saw.
 1. Open its page (sign in first if it needs a signed-in user). Set up only what the element needs, e.g. create a memo before testing a memo's Delete.
 2. Use the element once: click it, type in it, pick an option. Right after, call browser_network_requests and browser_console_messages, and snapshot the page.
 3. Compare what happened with "expected". It passes if it did that.
@@ -213,7 +338,7 @@ For each element, in order:
    - A request went out and failed (4xx/5xx) or returned wrong data: the break is in the wire, server or store hop. Read the server code.
    - The request worked but the page did not update: the break is back in the client or the UI state.
    Read the code at that hop with ${codeTools}, and name the exact line. "why" says in one or two plain sentences what that code does wrong. "where" is that hop: its layer and file:line. If the element has no trace, follow its handler yourself.
-5. Take browser_take_screenshot of each failure.
+5. For each failure, take browser_take_screenshot (no filename argument) while the error is on screen: the error message, the dead dialog, the wrong data. Take it right after the failing action, so the newest screenshot of the session shows the failure.
 
 ${creds}
 
@@ -233,6 +358,7 @@ End your final message with one JSON object between <${TRACE_TAG}> and </${TRACE
       "happened": "what you saw when you used it",
       "why": "the cause, in one or two plain sentences",   // only for "fail"
       "where": { "layer": "server", "at": "server/router/user.go:214" },   // only for "fail": the hop that broke
+      "steps": ["Open /settings/account", "Click Save"],    // the exact steps you did, so the failure can be replayed
       "evidence": "METHOD URL -> status, console error text, or screenshot file"
     }
   ]

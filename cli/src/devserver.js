@@ -32,8 +32,8 @@ async function isUp(url) {
  * Starts the app's dev server and resolves with its URL once it answers.
  * The URL comes from --url when given, else from the server's own output.
  */
-export async function startDevServer({ cwd, command, url, timeoutMs = 120_000, log, onOutput }) {
-  const child = spawn(command, { cwd, shell: true, detached: true, env: { ...process.env, BROWSER: 'none', FORCE_COLOR: '0' } });
+export async function startDevServer({ cwd, command, url, env = {}, timeoutMs = 120_000, log, onOutput }) {
+  const child = spawn(command, { cwd, shell: true, detached: true, env: { ...process.env, ...env, BROWSER: 'none', FORCE_COLOR: '0' } });
   let found = url || null;
   let output = '';
   const onData = (buf) => {

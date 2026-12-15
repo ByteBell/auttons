@@ -61,10 +61,10 @@
   .tab.on { border-color: var(--line); background: var(--soft); color: var(--fg); }
   .tab .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--run); margin-left: 6px; vertical-align: middle; }
   .feed { font-size: 13px; }
-  .ev { display: grid; grid-template-columns: 62px 42px 22px minmax(0, 1fr); gap: 6px; padding: 3px 12px; align-items: baseline; }
+  .ev { display: grid; grid-template-columns: 62px 74px 22px minmax(0, 1fr); gap: 6px; padding: 3px 12px; align-items: baseline; }
   .ev:hover { background: var(--soft); }
   .ev .ts { color: var(--muted); font-family: var(--mono); font-size: 11px; }
-  .ev .ses { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  .ev .ses { font-size: 11px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ev .ic { text-align: center; }
   .ev .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev.say .tx { white-space: pre-wrap; color: var(--muted); font-style: italic; }
@@ -82,6 +82,8 @@
   .issue { border-top: 1px solid var(--line); padding: 8px 14px; font-size: 13px; }
   .issue summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; list-style: none; }
   .sev { font-size: 10.5px; font-weight: 650; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; color: #fff; flex: none; }
+  .bugid { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); flex: none; user-select: all; }
+  .trace-err { border: 1px solid var(--fail); border-radius: 6px; padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; font-size: 12.5px; }
   .sev.critical { background: var(--fail); } .sev.major { background: var(--warn); } .sev.minor { background: var(--muted); }
   .issue .body { margin-top: 6px; color: var(--muted); font-size: 12.5px; }
   .issue .body b { color: var(--fg); font-weight: 550; }
@@ -148,6 +150,49 @@
   .delta.good { color: var(--pass); } .delta.bad { color: var(--fail); }
   .cmp ul { margin: 0; padding-left: 18px; text-align: left; font-size: 12.5px; }
   .cmp .head { padding: 14px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  /* Servers: what a run needs, with details before anything is started. */
+  #servers-view { display: none; flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+  body.view-servers #servers-view { display: block; }
+  body.view-servers main, body.view-servers footer, body.view-servers #traces { display: none !important; }
+  body.comparing #servers-view { display: none !important; }
+  .srv-wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .srv-intro h2 { margin: 0 0 4px; font-size: 18px; }
+  .srv-intro p { margin: 0; color: var(--muted); font-size: 13px; max-width: 80ch; }
+  .srv-intro code, .srv code { font-family: var(--mono); font-size: 12px; }
+  .srv { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .srv.up { border-left-color: var(--pass); } .srv.down { border-left-color: var(--fail); }
+  .srv-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .srv-head h3 { margin: 0; font-size: 15px; }
+  .srv-role { margin: 0; color: var(--muted); font-size: 13px; }
+  .srv dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; }
+  .srv dt { color: var(--muted); }
+  .srv dd { margin: 0; word-break: break-all; }
+  .srv pre { margin: 0; max-height: 220px; overflow: auto; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; }
+  .srv .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  /* Data: the schema from the code, checked, and the rows in the database. */
+  #data-view { display: none; flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+  body.view-data #data-view { display: block; }
+  body.view-data main, body.view-data footer, body.view-data #traces { display: none !important; }
+  body.comparing #data-view { display: none !important; }
+  .dtbl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .dtbl.bad { border-left: 4px solid var(--fail); }
+  .dtbl h3 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .dtbl .ev { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .grid th, .grid td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .grid th { color: var(--muted); font-weight: 600; background: var(--soft); position: sticky; top: 0; }
+  .grid td.mono, .grid td code { font-family: var(--mono); font-size: 11.5px; }
+  .rows-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .rows-wrap td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11.5px; }
+  .ok { color: var(--pass); font-weight: 700; } .no { color: var(--fail); font-weight: 700; }
+  .chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); color: var(--muted); }
+  .chip.add { color: var(--pass); border-color: var(--pass); }
+  /* Totals across the run and the element traces. */
+  #totals { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12.5px; }
+  #totals .t { display: inline-flex; gap: 5px; align-items: baseline; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--soft); }
+  #totals .t b { font-size: 14px; }
+  #totals .t.fail b { color: var(--fail); } #totals .t.pass b { color: var(--pass); } #totals .t.warn b { color: var(--warn); }
+
   /* Traces: the main view. Every element, its path through the code, and what happened in the browser. */
   #traces { display: none; flex: 1; min-height: 0; padding: 12px; gap: 12px; grid-template-columns: 330px minmax(0, 1fr) 360px; }
   body.view-traces #traces { display: grid; }
@@ -197,7 +242,7 @@
     <a id="appurl" target="_blank" rel="noopener"></a>
   </div>
   <div class="runs" id="runs"><button data-r="local" class="on">Local search</button><button data-r="graph">ByteBell graph</button><button data-r="compare">Compare both</button></div>
-  <div class="runs" id="views" aria-label="View"><button data-v="traces" class="on">Traces</button><button data-v="live">Live activity</button></div>
+  <div class="runs" id="views" aria-label="View"><button data-v="traces" class="on">Traces</button><button data-v="live">Live activity</button><button data-v="servers">Servers <span id="srv-count" class="muted"></span></button><button data-v="data">Data <span id="data-count" class="muted"></span></button></div>
   <div class="spacer"></div>
   <div class="steps" id="steps">
     <span class="step" data-p="map">1 Map</span>
@@ -233,6 +278,30 @@
   </form>
 </dialog>
 
+<div id="servers-view">
+  <div class="srv-wrap">
+    <div class="srv-intro">
+      <h2>Servers this run needs</h2>
+      <p>Claude Code reads this repository's code (scripts, dev proxy settings, compose files, entry points, READMEs) and lists every server the app needs, with how the repository itself starts it and where in the code that was found. Nothing runs while it looks. Read what a server is and what it will run before you start it. A server started here stops when the dashboard stops; its output is saved in <code>.testthrough/servers/</code>.</p>
+      <div id="srv-discover" class="actions" style="margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap"></div>
+    </div>
+    <div id="srv-list"><div class="empty">Checking…</div></div>
+  </div>
+</div>
+
+<div id="data-view">
+  <div class="srv-wrap">
+    <div class="srv-intro">
+      <h2>Database: schema and data</h2>
+      <p>Claude Code reads the production code (the newest migrations, schema files and models, not tests or fixtures) and lists every table and column with the <code>file:line</code> that defines it. testthrough then checks each one: the cited line must name it (<span class="ok">✓</span>). When the database is a local SQLite file, it also opens it read-only and compares it with the code. Dummy data goes in through the app's own API, so the production code validates every row, and includes a test account the tests sign in with. Values in password, hash, token and key columns are hidden.</p>
+      <div id="data-actions" class="actions" style="margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap"></div>
+    </div>
+    <div id="data-body"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
+<div id="totals" hidden></div>
+
 <div id="traces">
   <section>
     <h2>Elements <span class="spacer"></span><span id="el-count"></span></h2>
@@ -240,6 +309,7 @@
       <input id="el-q" type="search" placeholder="Filter by label, id or file" aria-label="Filter elements" />
       <div class="runs" id="el-f"><button data-f="all" class="on">All<span></span></button><button data-f="fail">Failing<span></span></button><button data-f="pass">Passed<span></span></button><button data-f="untested">Not tested<span></span></button></div>
       <button class="btn ghost" id="el-trace" style="flex: 1 1 100%; font-size: 12.5px; padding: 5px 10px">Trace these</button>
+      <label style="flex: 1 1 100%; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center"><input type="checkbox" id="el-headed" checked /> Show the browser (opens Chrome on this machine)</label>
       <div id="el-status" style="flex: 1 1 100%; font-size: 12px"></div>
     </div>
     <div class="scroll" id="el-list"><div class="empty">Elements appear when the map is ready.</div></div>
@@ -392,12 +462,26 @@ function setPhase(p) {
   });
 }
 
+/** Plain names for Claude Code sessions: b3 is the third test session (a group of flows run together). */
+const SESSION_FLOWS = {};
+function sessionName(s) {
+  const n = String(s).match(/^([a-z]+)(\d+)$/);
+  if (s === 'map') return 'Map';
+  if (s === 'kept') return 'Kept from last run';
+  if (s === 'login') return 'Sign-in';
+  if (s === 'servers') return 'Server scan';
+  if (s === 'data') return 'Schema scan';
+  if (n && n[1] === 'b') return `Session ${n[2]}`;
+  if (n && n[1] === 't') return `Trace ${n[2]}`;
+  return s;
+}
+const sessionTitle = (s) => SESSION_FLOWS[s] ? `${sessionName(s)}: one Claude Code session with its own browser, testing ${SESSION_FLOWS[s].join(', ')}` : sessionName(s);
 function addTab(session) {
   if (S.sessions.has(session)) return;
   S.sessions.set(session, { running: true });
   const b = document.createElement('button');
-  b.className = 'tab'; b.dataset.s = session;
-  b.innerHTML = `${esc(session)}<span class="dot"></span>`;
+  b.className = 'tab'; b.dataset.s = session; b.title = sessionTitle(session);
+  b.innerHTML = `${esc(sessionName(session))}<span class="dot"></span>`;
   $('tabs').appendChild(b);
 }
 function endTab(session) {
@@ -417,7 +501,7 @@ function feed(t, session, cls, icon, text, title) {
   const row = document.createElement('div');
   row.className = 'ev ' + (cls || ''); row.dataset.s = session;
   row.hidden = !(S.activeTab === 'all' || session === S.activeTab || session === '·');
-  row.innerHTML = `<span class="ts">${time(t)}</span><span class="ses">${esc(session)}</span><span class="ic">${icon}</span><span class="tx" title="${esc(title || text)}">${esc(text)}</span>`;
+  row.innerHTML = `<span class="ts">${time(t)}</span><span class="ses" title="${esc(sessionTitle(session))}">${esc(session === '·' ? session : sessionName(session))}</span><span class="ic">${icon}</span><span class="tx" title="${esc(title || text)}">${esc(text)}</span>`;
   f.appendChild(row);
   if (f.children.length > 4000) f.firstElementChild.remove();
   if ($('follow').checked) f.scrollTop = f.scrollHeight;
@@ -458,7 +542,7 @@ function renderFlows() {
   for (const f of S.flows.values()) {
     counts[f.status] = (counts[f.status] || 0) + 1;
     const d = document.createElement('div'); d.className = 'flow';
-    d.innerHTML = `<span class="id">${esc(f.id)}</span><span class="nm" title="${esc((f.steps || []).join('\n'))}">${esc(f.name)}</span><span class="st ${esc(String(f.status).replace(' ', '-'))}">${esc(f.status)}${f.batch && f.status === 'running' ? ' · ' + f.batch : ''}</span>${f.notes ? `<span class="notes">${esc(f.notes)}</span>` : ''}`;
+    d.innerHTML = `<span class="id">${esc(f.id)}</span><span class="nm" title="${esc((f.steps || []).join('\n'))}">${esc(f.name)}</span><span class="st ${esc(String(f.status).replace(' ', '-'))}">${esc(f.status)}${f.batch && f.status === 'running' ? ' · ' + esc(sessionName(f.batch)) : ''}</span>${f.notes ? `<span class="notes">${esc(f.notes)}</span>` : ''}`;
     box.appendChild(d);
   }
   $('flowcount').textContent = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · ');
@@ -469,7 +553,7 @@ function renderFlows() {
 function traceIssues() {
   return Object.values(TR.results || {}).filter((r) => r.status === 'fail' && S.elements.has(r.element)).map((r) => {
     const e = S.elements.get(r.element);
-    return { severity: r.severity || 'major', type: 'trace', title: `${e.label || r.element}: ${r.happened || 'failed'}`, element: r.element, page: e.page,
+    return { id: r.id, severity: r.severity || 'major', type: 'trace', title: `${e.label || r.element}: ${r.happened || 'failed'}`, element: r.element, page: e.page,
       actual: r.happened, why: r.why, where: r.where, evidence: r.evidence, fromTrace: true };
   });
 }
@@ -478,8 +562,9 @@ function addIssues(list) {
   S.issues.push(...list);
   S.issues.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
   const all = [...traceIssues(), ...S.issues.filter((i) => !(TR.results?.[issueElement(i)]))].sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
+  ALL_ISSUES = all;
   const html = all.map((i) => { const el = issueElement(i); return `
-    <details class="issue${el && el === SEL ? ' sel' : ''}"><summary><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span>${el ? `<span class="trace-link"><a href="#" data-trace="${esc(el)}">Trace →</a>${RUN === 'local' ? ` · <a href="#" data-trace-run="${esc(el)}" title="Test just this element again now: why and where it fails">Replay</a>` : ''}</span>` : '<span class="trace-link muted" title="The report did not name an element of the map">no element</span>'}</summary>
+    <details class="issue${el && el === SEL ? ' sel' : ''}"><summary>${i.id ? `<span class="bugid" title="Stable ID: the same bug keeps it across runs and traces">${esc(i.id)}</span>` : ''}<span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span>${el ? `<span class="trace-link"><a href="#" data-trace="${esc(el)}" title="Open test ${esc(tid(el) || el)}">${tid(el) ? esc(tid(el)) + ' · ' : ''}Trace →</a>${RUN === 'local' ? ` · <a href="#" data-trace-run="${esc(el)}" title="Test just this element again now: why and where it fails">Replay</a>` : ''}</span>` : '<span class="trace-link muted" title="The report did not name an element of the map">no element</span>'}</summary>
     <div class="body">
       <div><b>${esc(i.type)}</b> · ${esc(i.page || '')} ${i.flow ? '· ' + esc(i.flow) : ''}</div>
       ${(i.stepsToReproduce || []).length ? `<ol>${i.stepsToReproduce.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
@@ -502,21 +587,35 @@ var TR = { results: {}, pending: [], running: false }, trSig = '';
 async function pollTrace() {
   if (document.body.classList.contains('comparing')) return;
   let t; try { t = await (await fetch(`/api/trace?run=${RUN}`)).json(); } catch { return; }
-  const sig = JSON.stringify([t.results, t.pending, t.running, t.activity]);
+  const sig = JSON.stringify([t.results, t.pending, t.running, t.activity, (t.steps || []).length, Object.keys(t.tests || {}).length, t.error]);
   if (sig === trSig) return;
   trSig = sig; TR = t;
   addIssues([]);   // re-renders issues with trace failures, then the Traces view
 }
-setInterval(pollTrace, 2500);
+var trTick = 0;
+setInterval(() => { if (TR.running || ++trTick % 3 === 0) pollTrace(); }, 1000);   // every second while testing, else every 3s
+const tid = (id) => TR.tests?.[id] || '';
 async function startTrace(ids) {
   if (!ids.length) return;
+  try {   // the servers the app needs must be up before anything is spent
+    const down = (await (await fetch('/api/servers')).json()).servers.filter((s) => s.kind !== 'frontend' && s.kind !== 'remote' && s.required && s.up === false);
+    if (down.length) {
+      if (confirm(`To test ${ids.length === 1 ? 'this element' : 'these elements'}, start ${down.length === 1 ? 'this server' : 'these servers'} first:\n${down.map((s) => `  • ${s.name}${s.url ? ` (${s.url})` : ''}`).join('\n')}\n\nThe frontend is started for you. Open the Servers view?`)) setView('servers', true);
+      return;
+    }
+  } catch {}
   const est = Math.max(2, ids.length * 0.5);
-  if (!confirm(`Test ${ids.length} element${ids.length > 1 ? 's' : ''} one at a time in a headless browser and find why and where each failure breaks?\n\nUses your Claude Code, up to $${est.toFixed(2)}.`)) return;
+  const headed = $('el-headed').checked;
+  if (!confirm(`Test ${ids.length} element${ids.length > 1 ? 's' : ''} one at a time ${headed ? 'in a Chrome window you can watch' : 'in a headless browser'} and find why and where each failure breaks?\n\nUses your Claude Code (Sonnet), up to $${est.toFixed(2)}.`)) return;
   try {
-    const r = await fetch('/api/trace-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE }, body: JSON.stringify({ ids }) });
+    const r = await fetch('/api/trace-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE }, body: JSON.stringify({ ids, headed }) });
     const d = await r.json();
+    if (d.needsServers) {   // nothing was started or spent: say which servers are missing and go there
+      if (confirm(`${d.error}\n\nOpen the Servers view?`)) setView('servers', true);
+      return;
+    }
     if (!r.ok) throw new Error(d.error || 'Could not start');
-    TR.running = true; TR.pending = ids; renderTraces();
+    TR.running = true; TR.pending = ids; TR.error = null; renderTraces();
   } catch (err) { alert(err.message); }
 }
 
@@ -556,10 +655,188 @@ function hopsFor(e) {
 function setView(v, chosen) {
   VIEW = v; if (chosen) VIEW_CHOSEN = true;
   document.body.classList.toggle('view-traces', v === 'traces');
+  document.body.classList.toggle('view-servers', v === 'servers');
+  document.body.classList.toggle('view-data', v === 'data');
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   renderTraces();
+  if (v === 'servers') pollServers();
+  if (v === 'data') pollData();
+}
+
+// ---------------------------------------------------------------- data view
+var DATA = null, dataSig = '';
+async function pollData() {
+  let d; try { d = await (await fetch('/api/data')).json(); } catch { return; }
+  const sig = JSON.stringify(d); if (sig === dataSig) return; dataSig = sig; DATA = d;
+  const s = d.schema?.summary;
+  $('data-count').textContent = s ? `${s.tables}` : '';
+  if (VIEW === 'data') renderData();
+}
+setInterval(() => { if (VIEW === 'data' || DATA?.busy) pollData(); }, 3000);
+function renderData() {
+  const d = DATA || {};
+  const sch = d.schema;
+  const seedLog = d.seedLog;
+  $('data-actions').innerHTML = d.busy
+    ? `<span class="st running">${esc(d.busy)}…</span> <span class="muted" style="font-size:12px; white-space:pre-wrap">${esc(d.log || '')}</span>`
+    : `<button class="btn${sch ? ' ghost' : ''}" data-data="discover">${sch ? 'Read the code again' : 'Read the schema from the code'}</button>
+       ${sch?.tables ? `<button class="btn" data-data="seed" ${d.seed?.steps?.length ? '' : 'disabled title="No dummy-data plan came back"'}>Add dummy data</button>` : ''}
+       <span class="muted" style="font-size:12.5px">${sch ? `Read ${esc(new Date(sch.foundAt).toLocaleString())}.` : 'Not read yet. Uses your Claude Code (Sonnet), read-only, about $0.30.'}${d.account ? ` Test account: <b>${esc(d.account)}</b> (tests sign in with it).` : ''}</span>`;
+  if (!sch) { $('data-body').innerHTML = d.log && !d.busy ? `<pre class="trace-err">${esc(d.log)}</pre>` : ''; return; }
+  const db = sch.database || {}, sm = sch.summary, cmp = d.compare, live = d.live || {};
+  const liveBy = new Map((live.tables || []).map((t) => [t.name.toLowerCase(), t]));
+  const added = seedLog?.added || {};
+  const head = `<div class="dtbl"><h3>${esc(db.engine || 'database')}${live.file ? ` <span class="ev">${esc(live.file)}</span>` : db.dsn ? ` <span class="ev">${esc(db.dsn)}</span>` : ''}</h3>
+    <div style="font-size:13px">${esc(db.schemaFrom || '')}${(db.evidence || []).length ? ` <span class="ev">${db.evidence.map(esc).join(', ')}</span>` : ''}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:13px">
+      <span class="chip">Checked against the code: <b class="${sm.tablesOk === sm.tables ? 'ok' : 'no'}">${sm.tablesOk}/${sm.tables}</b> tables, <b class="${sm.columnsOk === sm.columns ? 'ok' : 'no'}">${sm.columnsOk}/${sm.columns}</b> columns</span>
+      <span class="chip">${live.error ? esc(live.error) : cmp?.agrees ? '<b class="ok">The database matches the code</b>' : `<b class="no">The database differs from the code</b>`}</span>
+    </div>
+    ${cmp && !cmp.agrees ? `<ul style="margin:0; font-size:12.5px">${[...cmp.onlyInCode.map((t) => `Table <code>${esc(t)}</code> is in the code, not in the database`), ...cmp.onlyInDb.map((t) => `Table <code>${esc(t)}</code> is in the database, not in the code`), ...cmp.columns.map((c) => `<code>${esc(c.table)}.${esc(c.column)}</code>: ${esc(c.problem)}`)].map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    ${seedLog ? `<div style="font-size:12.5px"><b>Last dummy data</b> ${esc(new Date(seedLog.at).toLocaleString())}: ${seedLog.ok ? '<span class="ok">done</span>' : '<span class="no">stopped</span>'} · ${seedLog.steps.map((s) => `<span title="${esc(s.response || s.error || '')}">${s.ok ? '<span class="ok">✓</span>' : s.skipped ? '–' : '<span class="no">✗</span>'} ${esc(s.name)}${s.status ? ` (${s.status})` : ''}</span>`).join(' · ')}${!seedLog.ok ? `<pre class="trace-err">${esc((seedLog.steps.find((s) => !s.ok && !s.skipped) || {}).response || (seedLog.steps.find((s) => !s.ok) || {}).error || '')}</pre>` : ''}</div>` : ''}
+    ${d.seed?.steps?.length ? `<details><summary style="cursor:pointer; font-size:13px">What "Add dummy data" sends (${d.seed.steps.length} requests to <code>${esc(d.seed.server)}</code>)</summary><ol style="font-size:12.5px">${d.seed.steps.map((s) => `<li><code>${esc(s.method)} ${esc(s.path)}</code> ${esc(s.name)}${s.writes.length ? ` → ${s.writes.map(esc).join(', ')}` : ''} <span class="ev">${esc(s.evidence || '')}</span>${s.body ? `<pre style="margin:4px 0; font-size:11px; white-space:pre-wrap">${esc(JSON.stringify(s.body, null, 1))}</pre>` : ''}</li>`).join('')}</ol></details>` : ''}
+  </div>`;
+  const tables = sch.tables.map((t) => {
+    const l = liveBy.get(String(t.name).toLowerCase());
+    const bad = !t.code.ok || t.columns.some((c) => !c.code.ok);
+    const rowCols = l?.rows?.length ? Object.keys(l.rows[0]) : [];
+    return `<div class="dtbl${bad ? ' bad' : ''}">
+      <h3><span class="${t.code.ok ? 'ok' : 'no'}" title="${esc(t.code.ok ? 'The cited line names this table' : t.code.why)}">${t.code.ok ? '✓' : '✗'}</span> ${esc(t.name)}
+        ${l ? `<span class="chip">${l.count} row${l.count === 1 ? '' : 's'}</span>` : live.tables ? '<span class="chip">not in the database</span>' : ''}
+        ${added[t.name] ? `<span class="chip add">+${added[t.name]} dummy</span>` : ''}
+        <span class="ev">${esc(t.evidence || '')}</span></h3>
+      ${t.purpose ? `<div style="font-size:13px; color:var(--muted)">${esc(t.purpose)}</div>` : ''}
+      ${t.code.ok ? '' : `<div class="trace-err">${esc(t.code.why)}${t.code.line ? `\nThat line: ${esc(t.code.line)}` : ''}</div>`}
+      <table class="grid"><thead><tr><th></th><th>Column</th><th>Type</th><th>Key</th><th>Null</th><th>Default</th><th>Defined at</th></tr></thead><tbody>
+        ${t.columns.map((c) => `<tr><td><span class="${c.code.ok ? 'ok' : 'no'}" title="${esc(c.code.ok ? 'The cited line names this column' : c.code.why + (c.code.line ? ` — that line: ${c.code.line}` : ''))}">${c.code.ok ? '✓' : '✗'}</span></td>
+          <td class="mono">${esc(c.name)}</td><td class="mono">${esc(c.type || '')}</td>
+          <td>${c.primaryKey ? 'PK' : ''}${c.unique ? ' unique' : ''}${c.references ? ` → <code>${esc(c.references)}</code>` : ''}</td>
+          <td>${c.nullable === false ? 'no' : c.nullable ? 'yes' : ''}</td><td class="mono">${esc(c.default ?? '')}</td>
+          <td><code>${esc(c.evidence || '')}</code>${c.note ? ` <span class="muted">${esc(c.note)}</span>` : ''}</td></tr>`).join('')}
+      </tbody></table>
+      ${l?.rows?.length ? `<details ${l.rows.length <= 10 ? 'open' : ''}><summary style="cursor:pointer; font-size:13px">Rows (newest ${l.rows.length}${l.count > l.rows.length ? ` of ${l.count}` : ''})</summary><div class="rows-wrap"><table class="grid"><thead><tr>${rowCols.map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>
+        ${l.rows.map((r) => `<tr>${rowCols.map((k) => `<td title="${esc(r[k] ?? '')}">${r[k] === null ? '<span class="muted">null</span>' : esc(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : l ? '<div class="muted" style="font-size:12.5px">No rows yet.</div>' : ''}
+    </div>`;
+  }).join('');
+  $('data-body').innerHTML = `<div style="display:flex; flex-direction:column; gap:12px">${head}${tables}</div>`;
+}
+async function dataAction(kind) {
+  if (kind === 'discover' && !confirm('Read this repository\'s code for its database, schema and a dummy-data plan?\n\nRead-only: nothing runs and the database is not opened by Claude. Uses your Claude Code (Sonnet), about $0.30, at most $2.')) return;
+  if (kind === 'seed') {
+    const s = DATA?.seed;
+    if (!confirm(`Add dummy data to your local database?\n\n${s.steps.length} requests go to the "${s.server}" server on localhost, in this order, and stop at the first failure:\n${s.steps.map((x, n) => `${n + 1}. ${x.method} ${x.path}  ${x.name}`).join('\n')}\n\n${s.login ? `This creates the test account "${s.login.username}" with a generated password, saved owner-only in .testthrough/test-account.json. Tests then sign in with it.` : ''}`)) return;
+  }
+  try {
+    const r = await fetch(`/api/data/${kind}`, { method: 'POST', headers: { 'x-testthrough-nonce': NONCE } });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error || 'Could not start');
+    pollData();
+  } catch (err) { alert(err.message); }
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-data]'); if (b) { ev.preventDefault(); dataAction(b.dataset.data); } });
+
+// ---------------------------------------------------------------- servers view
+var SRV = [], SRVINFO = {}, srvOpenLogs = new Set();
+async function pollServers() {
+  let d; try { d = await (await fetch('/api/servers')).json(); } catch { return; }
+  SRV = d.servers || []; SRVINFO = d;
+  const needed = SRV.filter((s) => s.up !== null);
+  $('srv-count').textContent = `${needed.filter((s) => s.up).length}/${needed.length}`;
+  if (VIEW === 'servers') renderServers();
+}
+function renderServers() {
+  const di = SRVINFO.discovered;
+  $('srv-discover').innerHTML = SRVINFO.discovering
+    ? `<span class="st running">reading the code…</span> <span class="muted" style="font-size:12px; white-space:pre-wrap">${esc(SRVINFO.discoverLog || '')}</span>`
+    : `<button class="btn${di ? ' ghost' : ''}" data-srv-discover="1">${di ? 'Look again' : 'Find the servers in the code'}</button>
+       <span class="muted" style="font-size:12.5px">${di ? `${di.count} found in the code ${esc(new Date(di.at).toLocaleString())} (${di.source === 'map' ? 'while mapping' : 'server scan'}).` : 'Not looked yet: below are only testthrough\'s own API and the app\'s dev script.'}</span>`;
+  const since = (t) => { const s = Math.floor((Date.now() - t) / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
+  $('srv-list').innerHTML = SRV.map((s) => {
+    const state = s.up === true ? 'up' : s.up === false ? 'down' : '';
+    const answered = s.up === true ? (typeof s.status === 'number' ? `HTTP ${s.status}` : s.status) : '';
+    const badge = s.up === true ? `<span class="st pass">running · ${esc(answered)} · ${s.ms} ms</span>`
+      : s.up === false ? `<span class="st fail">not running · ${esc(s.error || '')}</span>` : '<span class="st">no URL to check</span>';
+    const m = s.managed;
+    const canStart = s.command && s.up !== true && !s.blockedBy && !(m && m.running);
+    return `<div class="srv ${state}">
+      <div class="srv-head"><h3>${esc(s.name)}</h3><span class="badge">${esc(s.kind)}</span>${s.required ? '' : '<span class="badge">optional</span>'}${badge}${m ? `<span class="muted" style="font-size:12px">${m.running ? `started here · pid ${m.pid} · ${since(m.startedAt)} ago` : `started here, exited (${esc(m.exit)})`}</span>` : ''}</div>
+      <p class="srv-role">${esc(s.role)}</p>
+      <dl>
+        <dt>Address</dt><dd>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a>` : s.port ? `port ${s.port}` : '<span class="muted">unknown until it starts</span>'}</dd>
+        ${s.moved ? `<dt>Port</dt><dd>${s.moved.to} <span class="muted">· the code uses ${s.moved.from}, but ${esc(s.moved.reason)}. Servers that call it are pointed at ${s.moved.to}. Kept in .testthrough/ports.json.</span></dd>` : ''}
+        ${s.owner ? `<dt>Answered by</dt><dd>${esc(s.owner.command)} <span class="muted">(pid ${s.owner.pid})</span>${m && m.running && m.pid !== s.owner.pid ? '' : ''}${!m ? ' <span class="muted">· not started here: check it really is this server and not another program on the same port</span>' : ''}</dd>` : ''}
+        ${s.dependsOn.length ? `<dt>Needs first</dt><dd>${s.dependsOn.map(esc).join(', ')}</dd>` : ''}
+        ${s.evidence.length ? `<dt>Found in</dt><dd><code>${s.evidence.map(esc).join('</code>, <code>')}</code></dd>` : ''}
+        <dt>Command</dt><dd>${s.command ? `<code>${esc(s.command)}</code>` : `<span class="muted">${esc(s.note || 'none')}</span>`}</dd>
+        ${s.cwd ? `<dt>Runs in</dt><dd><code>${esc(s.cwd)}</code></dd>` : ''}
+        ${s.env.length ? `<dt>Environment</dt><dd><code>${s.env.map(esc).join(', ')}</code> <span class="muted">(values hidden)</span></dd>` : ''}
+        ${s.note && s.command ? `<dt>Note</dt><dd class="muted">${esc(s.note)}</dd>` : ''}
+      </dl>
+      <div class="actions">
+        ${canStart ? `<button class="btn" data-srv-start="${esc(s.id)}">Start</button>` : ''}
+        ${m && m.running ? `<button class="btn ghost" data-srv-stop="${esc(s.id)}">Stop</button>` : ''}
+        ${s.up === true && !m ? '<span class="muted" style="font-size:12px">Already running outside this dashboard.</span>' : ''}
+        ${s.blockedBy ? `<span style="font-size:12.5px; color: var(--fail)">Cannot start: port ${s.port} is held by <b>${esc(s.blockedBy.command)}</b> (pid ${s.blockedBy.pid}). Free that port first; testthrough keeps the port the code uses.</span>` : ''}
+        ${m ? `<button class="btn ghost" data-srv-log="${esc(s.id)}">${srvOpenLogs.has(s.id) ? 'Hide output' : 'Show output'}</button>` : ''}
+      </div>
+      ${m && srvOpenLogs.has(s.id) ? `<pre>${esc(m.log.join('\n'))}</pre>` : ''}
+    </div>`;
+  }).join('') || '<div class="empty">No servers found.</div>';
+}
+async function serverAction(kind, id) {
+  const s = SRV.find((x) => x.id === id);
+  if (!s) return;
+  if (kind === 'start' && !confirm(`Start "${s.name}"?\n\nCommand:  ${s.command}\nRuns in:  ${s.cwd}\nAddress:  ${s.url || 'found from its output'}${s.env.length ? `\nEnvironment:  ${s.env.join(', ')}` : ''}\n\nIt runs on this machine until you stop it or close the dashboard.`)) return;
+  if (kind === 'stop' && !confirm(`Stop "${s.name}" (pid ${s.managed?.pid})?`)) return;
+  try {
+    const r = await fetch(`/api/servers/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE }, body: JSON.stringify({ id }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Failed');
+    if (kind === 'start') srvOpenLogs.add(id);
+  } catch (err) { alert(err.message); }
+  pollServers();
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-srv-start], [data-srv-stop], [data-srv-log], [data-srv-discover]');
+  if (!b) return;
+  if (b.dataset.srvDiscover) {
+    if (!confirm('Find the servers this app needs by reading its code?\n\nOne read-only Claude Code session (Sonnet): it reads files, runs nothing, starts nothing. Up to $1.50.')) return;
+    fetch('/api/servers/discover', { method: 'POST', headers: { 'x-testthrough-nonce': NONCE } })
+      .then((r) => r.json()).then((d) => { if (d.error) alert(d.error); pollServers(); });
+    return;
+  }
+  if (b.dataset.srvStart) serverAction('start', b.dataset.srvStart);
+  else if (b.dataset.srvStop) serverAction('stop', b.dataset.srvStop);
+  else { const id = b.dataset.srvLog; srvOpenLogs.has(id) ? srvOpenLogs.delete(id) : srvOpenLogs.add(id); renderServers(); }
+});
+setInterval(() => pollServers(), 3000);
+/** One line of totals over the whole map: bugs by severity, and every element as passed, failed or not tested yet. */
+var ALL_ISSUES = [];
+function renderTotals() {
+  const bar = $('totals');
+  if (!S || !S.elements.size || (VIEW !== 'traces' && VIEW !== 'live')) { bar.hidden = true; return; }
+  const n = { pass: 0, fail: 0, running: 0, untested: 0 };
+  for (const id of S.elements.keys()) n[elStatus(id)] = (n[elStatus(id)] || 0) + 1;
+  const sev = (s) => ALL_ISSUES.filter((i) => i.severity === s).length;
+  const fl = [...S.flows.values()], fc = (s) => fl.filter((f) => f.status === s).length;
+  const total = S.elements.size, tested = n.pass + n.fail;
+  const t = (cls, num, label, title) => `<span class="t ${cls}" title="${esc(title || '')}"><b>${num}</b> ${label}</span>`;
+  bar.innerHTML = [
+    t('fail', ALL_ISSUES.length, `bug${ALL_ISSUES.length === 1 ? '' : 's'}`, `${sev('critical')} critical, ${sev('major')} major, ${sev('minor')} minor`),
+    `<span class="muted">${sev('critical')} critical · ${sev('major')} major · ${sev('minor')} minor</span>`,
+    '<span style="width:12px"></span>',
+    t('', total, 'elements', 'Every interactive element in the map'),
+    t('pass', n.pass, 'passed', 'Exercised with no bug found (in a run or an element test)'),
+    t('fail', n.fail, 'failed', 'A bug was found on it'),
+    n.running ? t('warn', n.running, 'testing now') : '',
+    t('', n.untested, 'not tested yet', 'Never exercised: pick them in the list and press "Trace these"'),
+    `<span class="muted">${Math.round((tested / total) * 100)}% tested</span>`,
+    fl.length ? `<span style="width:12px"></span><span class="muted">Flows: ${fc('pass')} passed · ${fc('fail')} failed · ${fc('blocked')} blocked · ${fl.length - fc('pass') - fc('fail') - fc('blocked')} not run, of ${fl.length}</span>` : '',
+  ].join('');
+  bar.hidden = false;
 }
 function renderTraces() {
+  renderTotals();
   if (!S || VIEW !== 'traces') return;
   const els = [...S.elements.values()];
   if (!els.length) {
@@ -580,14 +857,14 @@ function renderTraces() {
   document.querySelectorAll('#el-f button').forEach((b) => { b.classList.toggle('on', b.dataset.f === FILTER); b.querySelector('span').textContent = counts[b.dataset.f]; });
   const q = $('el-q').value.trim().toLowerCase();
   const inFilter = (id) => FILTER === 'all' || st.get(id) === FILTER || (FILTER === 'untested' && st.get(id) === 'running');
-  const shown = els.filter((e) => inFilter(e.id) && (!q || [e.id, e.label, e.source, e.handler, ...(e.trace || []).map((h) => h.at)].join(' ').toLowerCase().includes(q)));
+  const shown = els.filter((e) => inFilter(e.id) && (!q || [tid(e.id), e.id, e.label, e.source, e.handler, ...(e.trace || []).map((h) => h.at)].join(' ').toLowerCase().includes(q)));
   if (!PICKED || !S.elements.has(SEL)) SEL = (els.find((e) => st.get(e.id) === 'fail') || els.find((e) => e.trace?.length) || els[0]).id;
   const pages = new Map();
   for (const e of shown) { if (!pages.has(e.page)) pages.set(e.page, []); pages.get(e.page).push(e); }
   const list = $('el-list'), top = list.scrollTop;
   list.innerHTML = [...pages].map(([route, items]) => `<div class="elgroup">${esc(route)}</div>` + items.map((e) => {
     const s = st.get(e.id);
-    return `<button class="elrow${e.id === SEL ? ' on' : ''}" data-el="${esc(e.id)}"><span><span class="lb">${esc(e.label || e.id)}</span><span class="ei">${esc(e.id)}</span></span><span class="st ${s}">${ST_LABEL[s]}</span></button>`;
+    return `<button class="elrow${e.id === SEL ? ' on' : ''}" data-el="${esc(e.id)}"><span><span class="lb">${tid(e.id) ? `<span class="bugid">${esc(tid(e.id))}</span> ` : ''}${esc(e.label || e.id)}</span><span class="ei">${esc(e.id)}</span></span><span class="st ${s}">${ST_LABEL[s]}</span></button>`;
   }).join('')).join('') || '<div class="empty">No element matches.</div>';
   list.scrollTop = top;
   $('el-count').textContent = shown.length === els.length ? `${els.length}` : `${shown.length} of ${els.length}`;
@@ -597,8 +874,19 @@ function renderTraces() {
   $('el-trace').textContent = shown.length > 50 ? 'Filter to 50 or fewer to trace' : `Trace these ${shown.length}`;
   $('el-status').innerHTML = TR.running
     ? `<span class="st running">tracing</span> ${TR.pending.length} element(s) in this session · $${(TR.costUsd || 0).toFixed(2)}${TR.activity ? ` · <span class="muted">${esc(TR.activity)}</span>` : ''}`
+    : TR.error ? `<div class="trace-err"><b>The last trace stopped before testing anything.</b>\n${esc(TR.error.message)}${/server/i.test(TR.error.message) ? `\n<a href="#" data-view="servers">Open the Servers view</a>` : ''}</div>`
     : Object.keys(TR.results || {}).length ? `<span class="muted">${Object.keys(TR.results).length} element(s) traced so far. <a href="/trace-report.md?run=${RUN}" target="_blank">Last trace report</a></span>` : '';
   renderChain(S.elements.get(SEL), st.get(SEL));
+}
+/** Every step of the test of this element, as it happens (and after, until the next test). */
+const STEP_ICON = { nav: '→', look: '👁', act: '👆', check: '✓', shot: '📷', read: '📄', other: '·' };
+function liveBlock(id) {
+  const live = TR.running && TR.pending.includes(id);
+  if (!live && !(TR.lastRun || []).includes(id)) return '';
+  const steps = TR.steps || [];
+  const rows = steps.map((x) => `<div class="ev${x.type === 'error' ? ' err' : ''}"><span class="ts">${time(x.t)}</span><span class="ses">${esc(x.session ? sessionName(x.session) : '')}</span><span class="ic">${x.type === 'text' ? '💬' : x.type.startsWith('trace') ? '▶' : STEP_ICON[x.cat] || '·'}</span><span class="tx" title="${esc(x.text)}">${esc(x.text)}</span></div>`).join('');
+  return `<div class="result${live ? ' running' : ''}"><h3>${live ? '<span class="st running">testing now</span> Live run' : 'Last test run, step by step'}${live ? ` <span class="muted" style="font-weight:400">· $${(TR.costUsd || 0).toFixed(2)}${$('el-headed').checked ? ' · the Chrome window on this machine shows the browser' : ''}</span>` : ''}</h3>
+    <div class="livelog" style="max-height: 280px; overflow: auto; font-size: 12.5px">${rows || '<div class="muted">Starting: opening the app and signing in…</div>'}</div></div>`;
 }
 function renderChain(e, s) {
   const hops = hopsFor(e);
@@ -609,25 +897,28 @@ function renderChain(e, s) {
   let sus = -1;
   hops.forEach((h, n) => { if (h.at && blamed.has(fileOf(h.at))) sus = n; });
   if (trFail && tr.where?.at) { const exact = hops.findIndex((h) => h.at === tr.where.at); if (exact >= 0) sus = exact; }
-  const traceBlock = tr ? `<div class="result ${tr.status === 'fail' ? 'fail' : tr.status === 'pass' ? 'pass' : ''}"><h3>Element trace · ${esc(tr.status)}${tr.testedAt ? ` · ${esc(new Date(tr.testedAt).toLocaleString())}` : ''}</h3>
+  const traceBlock = tr ? `<div class="result ${tr.status === 'fail' ? 'fail' : tr.status === 'pass' ? 'pass' : ''}"><h3>${tr.id ? `${esc(tr.id)} · ` : ''}Element trace · ${esc(tr.status)}${tr.testedAt ? ` · ${esc(new Date(tr.testedAt).toLocaleString())}` : ''}</h3>
       ${tr.happened ? `<div><b>What happened</b> ${esc(tr.happened)}</div>` : ''}
       ${trFail ? `<div><b>Why</b> ${esc(tr.why || 'not found')}</div><div><b>Where</b> ${tr.where?.at ? `<code>${esc(tr.where.at)}</code> <span class="muted">${esc(LAYER[tr.where.layer] || tr.where.layer || '')}</span>` : 'not found'}</div>` : ''}
-      ${tr.evidence ? `<code>${esc(tr.evidence)}</code>` : ''}</div>` : '';
+      ${tr.evidence ? `<code>${esc(tr.evidence)}</code>` : ''}
+      ${tr.screenshot ? `<a href="/artifacts/${encodeURI(tr.screenshot)}?run=${RUN}" target="_blank" title="Open full size"><img src="/artifacts/${encodeURI(tr.screenshot)}?run=${RUN}" alt="Screenshot of the failure" style="width: 100%; border: 1px solid var(--line); border-radius: 6px; display: block"></a>` : ''}</div>` : '';
   const busy = TR.running || RUN !== 'local';
   const flows = [...S.flows.values()].filter((f) => (f.elements || []).includes(e.id));
   const result = iss.length
-    ? iss.map((i) => `<div><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span> <b>${esc(i.title)}</b>${i.actual ? `<div>${esc(i.actual)}</div>` : ''}${i.evidence ? `<code>${esc(i.evidence)}</code>` : ''}${i.backendSource || i.frontendSource ? `<div class="muted">Likely cause: <code>${esc(i.backendSource || i.frontendSource)}</code></div>` : ''}</div>`).join('')
+    ? iss.map((i) => `<div>${i.id ? `<span class="bugid">${esc(i.id)}</span> ` : ''}<span class="sev ${esc(i.severity)}">${esc(i.severity)}</span> <b>${esc(i.title)}</b>${i.actual ? `<div>${esc(i.actual)}</div>` : ''}${i.evidence ? `<code>${esc(i.evidence)}</code>` : ''}${i.backendSource || i.frontendSource ? `<div class="muted">Likely cause: <code>${esc(i.backendSource || i.frontendSource)}</code></div>` : ''}</div>`).join('')
     : flows.length
       ? flows.map((f) => `<div><span class="st ${esc(String(f.status).replace(' ', '-'))}">${esc(f.status)}</span> ${esc(f.id)} · ${esc(f.name)}${f.notes ? ` <span class="muted">· ${esc(f.notes)}</span>` : ''}</div>`).join('')
       : '<div class="muted">Not in any flow.</div>';
   $('chain').innerHTML = `
-    <div class="chain-head"><h2>${esc(e.label || e.id)}</h2><span class="where">${esc(e.page)} · ${esc(e.id)}</span><span class="spacer"></span><span class="st ${s}">${ST_LABEL[s]}</span>
+    <div class="chain-head"><h2>${tid(e.id) ? `<span class="bugid" style="font-size:13px">${esc(tid(e.id))}</span> ` : ''}${esc(e.label || e.id)}</h2><span class="where">${esc(e.page)} · ${esc(e.id)}</span><span class="spacer"></span><span class="st ${s}">${ST_LABEL[s]}</span>
       <button class="btn ghost" data-trace-run="${esc(e.id)}" ${busy ? `disabled title="${RUN !== 'local' ? 'Element traces run on the local-search map' : 'A trace is already running'}"` : ''}>${tr ? 'Test again' : 'Test this element'}</button></div>
     ${e.expected ? `<p class="exp">Expected: ${esc(e.expected)}</p>` : ''}
+    ${liveBlock(e.id)}
     ${hops.map((h, n) => `<div class="hop${n === 0 || n === hops.length - 1 ? ' end' : ''}${n === sus ? ' sus' : ''}"><span class="d"></span><span class="ly">${esc(LAYER[h.layer] || h.layer || '')}</span><span><span class="nm">${esc(h.name || '')}</span>${h.at ? `<span class="at">${esc(h.at)}</span>` : ''}</span>${h.via ? `<span class="via">${esc(h.via)}</span>` : '<span></span>'}</div>`).join('')}
     ${e.trace?.length ? '' : '<p class="note">Built from the map\'s handler and API fields. Maps made from now on record each hop down to storage, with the tool that found it.</p>'}
     ${traceBlock}
     <div class="result ${tr ? '' : s}"><h3>${tr ? 'In the full run' : 'In the browser'}</h3>${result}</div>`;
+  const lg = document.querySelector('#chain .livelog'); if (lg) lg.scrollTop = lg.scrollHeight;   // newest step in view
 }
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-trace], [data-trace-run], [data-view], .elrow, #el-f button, #views button, #el-trace');
@@ -661,6 +952,7 @@ function setCost(total, budget) {
 }
 
 function handle(e) {
+  if (e.t) S.lastEventAt = e.t;
   switch (e.type) {
     case 'reset': reset(); tokReset(); break;
     case 'usage': S.tok.sessions.set(e.session, e.usage); renderTokens(); break;
@@ -696,7 +988,9 @@ function handle(e) {
     case 'app.ready': $('appurl').textContent = e.url; $('appurl').href = e.url; feed(e.t, '·', 'sys', '🌐', `App is up at ${e.url}`); break;
     case 'batch.start':
       for (const id of e.flows) { const f = S.flows.get(id); if (f) { f.status = 'running'; f.batch = e.batch; } }
+      SESSION_FLOWS[e.batch] = e.flows;
       renderFlows(); addTab(e.batch);
+      { const tb = document.querySelector(`.tab[data-s="${CSS.escape(e.batch)}"]`); if (tb) tb.title = sessionTitle(e.batch); }
       feed(e.t, e.batch, 'sys', '▶', `Testing ${e.flows.join(', ')}`);
       break;
     case 'batch.end':
@@ -730,6 +1024,21 @@ function handle(e) {
     }
   }
 }
+
+// A run whose process is gone (closed terminal, crash) stops looking live: clock, dot and steps stop.
+async function checkRunAlive() {
+  if (!S.start || S.done) return;
+  let i; try { i = await (await fetch('/info')).json(); } catch { return; }
+  if (i.runState?.[RUN] !== 'stopped' || S.done) return;
+  S.done = true; S.end = S.lastEventAt || Date.now();
+  $('dot').className = 'live-dot';
+  document.querySelectorAll('.step.active').forEach((x) => { x.className = 'step'; x.textContent += ' · stopped'; });
+  feed(Date.now(), '·', 'err', '■', 'This run stopped before it finished (its process is gone). Results so far are shown; finish it with --retry.');
+  for (const f of S.flows.values()) if (f.status === 'running') f.status = 'not run';   // nothing is testing them any more
+  for (const s of S.sessions.keys()) endTab(s);
+  renderFlows(); renderTraces();
+}
+setInterval(checkRunAlive, 5000);
 
 setInterval(() => {
   if (!S.start) return;

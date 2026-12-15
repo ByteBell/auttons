@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assignIssueIds } from './issueids.js';
 
 const ORDER = { critical: 0, major: 1, minor: 2 };
 const bySeverity = (a, b) => (ORDER[a.severity] ?? 3) - (ORDER[b.severity] ?? 3);
@@ -31,7 +32,7 @@ export function toMarkdown(r) {
   ];
   issues.forEach((i, n) => {
     lines.push(
-      `### ${n + 1}. [${i.severity}] ${i.title}`,
+      `### ${i.id ? `${i.id} · ` : `${n + 1}. `}[${i.severity}] ${i.title}`,
       '',
       `Type: ${i.type}. Flow: ${i.flow || 'n/a'}. Page: \`${i.page || 'n/a'}\`${i.element ? `. Element: \`${i.element}\`` : ''}`,
       '',
@@ -81,6 +82,7 @@ export function toMarkdown(r) {
 }
 
 export function writeReports(outDir, report) {
+  assignIssueIds(outDir, report.issues);   // BUG-n, the same across runs
   const json = join(outDir, 'report.json');
   const md = join(outDir, 'report.md');
   writeFileSync(json, JSON.stringify(report, null, 2));
@@ -96,6 +98,6 @@ export function printSummary(r, log) {
   log(`Coverage: ${r.coverage.exercised}/${r.coverage.elements} elements (${r.coverage.percent}%)`);
   log(`Issues: ${c('critical')} critical, ${c('major')} major, ${c('minor')} minor`);
   for (const i of [...r.issues].sort(bySeverity)) {
-    log(`  [${i.severity}] ${i.type}: ${i.title}${i.page ? ` (${i.page})` : ''}`);
+    log(`  ${i.id ? `${i.id} ` : ''}[${i.severity}] ${i.type}: ${i.title}${i.page ? ` (${i.page})` : ''}`);
   }
 }
