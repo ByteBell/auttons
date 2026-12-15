@@ -240,7 +240,7 @@
     <span id="repo">waiting for a run…</span>
     <span id="mode" class="badge" hidden></span>
     <span id="files"></span>
-    <a id="appurl" target="_blank" rel="noopener"></a>
+    <span id="appbox" hidden title="The web app being tested: the browser sessions open this address and click through it. It is your app, not part of testthrough."><span class="muted">App under test:</span> <a id="appurl" target="_blank" rel="noopener"></a> <span id="appstate"></span></span>
   </div>
   <div class="runs" id="runs"><button data-r="local" class="on">Local search</button><button data-r="graph">ByteBell graph</button><button data-r="compare">Compare both</button></div>
   <div class="runs" id="views" aria-label="View"><button data-v="traces" class="on">Traces</button><button data-v="live">Live activity</button><button data-v="servers">Servers <span id="srv-count" class="muted"></span></button><button data-v="data">Data <span id="data-count" class="muted"></span></button></div>
@@ -268,10 +268,13 @@
 <dialog id="graphDlg">
   <form method="dialog" id="graphForm">
     <h3>Explore with the ByteBell graph</h3>
-    <p>Claude Code maps this app using only the Plumbline MCP: no Read, no Grep, no Glob. Then it tests the flows it found, and you can compare both runs.</p>
-    <label>Plumbline MCP URL <input id="g-url" required /></label>
-    <label>Plumbline MCP token <input id="g-token" type="password" autocomplete="off" required placeholder="paste your token" /></label>
-    <label>Repository name in the index <input id="g-repo" placeholder="e.g. memos" /></label>
+    <p>Claude Code maps this app using only the ByteBell MCP (Plumbline code graph): no Read, no Grep, no Glob. Then it tests the flows it found, and you can compare both runs.</p>
+    <label>ByteBell MCP token <input id="g-token" type="password" autocomplete="off" required placeholder="mcp_..." /></label>
+    <p class="muted" style="font-size:12.5px; margin:0">Your token is in your ByteBell account (it is the <code>access_token</code> in your MCP link). Connects to <code id="g-url-show"></code> for the repository <b id="g-repo-show"></b>.</p>
+    <details style="font-size:12.5px"><summary style="cursor:pointer">Change the address or repository</summary>
+      <label>ByteBell MCP URL <input id="g-url" required /></label>
+      <label>Repository name in the index <input id="g-repo" placeholder="e.g. memos" /></label>
+    </details>
     <label>Budget (USD) <input id="g-budget" type="number" min="1" step="1" value="15" /></label>
     <p>The token goes only to this local dashboard and the run it starts, sent as an Authorization header. It is not written to testthrough.config.json or shown again.</p>
     <div class="err" id="g-err"></div>
@@ -392,7 +395,7 @@ const ICONS = { read: '📄', search: '🔎', graph: '🕸', nav: '🧭', click:
 let S;
 function reset() {
   S = { start: null, end: null, budget: null, cost: 0, sessions: new Map(), activeTab: 'all', files: [], reads: new Set(),
-        searches: 0, graph: 0, flows: new Map(), elements: new Map(), exercised: new Set(), issues: [], shots: [], phase: null, done: false };
+        searches: 0, graph: 0, flows: new Map(), elements: new Map(), exercised: new Set(), issues: [], shots: [], phase: null, done: false, calls: [] };
   $('feed').innerHTML = '<div class="empty">Activity from every Claude Code session appears here as it happens.</div>';
   $('tabs').innerHTML = '<button class="tab on" data-s="all">All</button>';
   $('files-list').innerHTML = ''; $('files-list').hidden = false; $('pages').innerHTML = ''; $('flows').innerHTML = '<div class="empty">The flows appear once the map is done.</div>';
@@ -430,10 +433,13 @@ function renderTokens() {
 }
 function copyBtn(text) { return `<button onclick="navigator.clipboard.writeText(this.nextElementSibling.textContent);this.textContent='Copied'">Copy</button>`; }
 /** The ByteBell graph and Compare tabs show nothing until a graph run exists, so they appear only then. */
+var HAS_GRAPH = false;
 function applyRunTabs(i) {
-  const has = !!(i?.runs?.graph || i?.graphRunning);
-  document.querySelectorAll('#runs [data-r="graph"], #runs [data-r="compare"]').forEach((b) => { b.hidden = !has; });
-  $('runs').hidden = !has;   // one run only: no switcher at all
+  HAS_GRAPH = !!(i?.runs?.graph || i?.graphRunning);
+  const g = document.querySelector('#runs [data-r="graph"]');
+  g.textContent = HAS_GRAPH ? 'ByteBell graph' : 'Connect ByteBell graph';
+  g.title = HAS_GRAPH ? 'The run mapped through the ByteBell code graph' : 'Paste your ByteBell MCP URL and token to map this repository through the code graph';
+  document.querySelector('#runs [data-r="compare"]').hidden = !(i?.runs?.graph);   // nothing to compare until a graph run has results
 }
 async function renderGraph(runInfo) {
   let i = {}; try { i = await (await fetch('/info')).json(); } catch {}
@@ -454,7 +460,7 @@ export PLUMBLINE_REPO=${esc(i.defaultRepo || '<repo name>')}
 npx testthrough run --graph-only --out graph</pre></div>
     <h3>Or add the graph to your own Claude Code</h3>
     <div class="code">${copyBtn()}<pre>claude mcp add --transport http bytebell ${esc(url)} --header "Authorization: Bearer $PLUMBLINE_TOKEN"</pre></div>`;
-  $('g-open').onclick = openGraphDialog;
+  if ($('g-open')) $('g-open').onclick = openGraphDialog;   // absent while a graph run is going
 }
 reset();
 tokReset();
@@ -745,9 +751,20 @@ document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-
 
 // ---------------------------------------------------------------- servers view
 var SRV = [], SRVINFO = {}, srvOpenLogs = new Set();
+/** The app under test, labelled, with whether its frontend answers right now. */
+var APP_URL = null;
+function renderAppUrl() {
+  const fe = SRV.find((s) => s.kind === 'frontend');
+  const url = APP_URL || fe?.url;
+  if (!url) { $('appbox').hidden = true; return; }
+  $('appurl').textContent = url.replace(/^https?:\/\//, ''); $('appurl').href = url;
+  const up = fe ? fe.up : null;
+  $('appstate').innerHTML = up === true ? '<span class="ok">running</span>' : up === false ? '<span class="no">not running</span> · <a href="#" data-view="servers">start it</a>' : '';
+  $('appbox').hidden = false;
+}
 async function pollServers() {
   let d; try { d = await (await fetch('/api/servers')).json(); } catch { return; }
-  SRV = d.servers || []; SRVINFO = d;
+  SRV = d.servers || []; SRVINFO = d; renderAppUrl();
   const needed = SRV.filter((s) => s.up !== null);
   $('srv-count').textContent = `${needed.filter((s) => s.up).length}/${needed.length}`;
   if (VIEW === 'servers') renderServers();
@@ -843,6 +860,31 @@ function renderTotals() {
   ].join('');
   bar.hidden = false;
 }
+/** Every call the map session made (graph tools, file reads, searches) with its reason, inputs and what came back. */
+var CALLS_API = null, callsPoll = 0;
+async function pollCalls() {
+  if (VIEW !== 'traces' || !S.start || (S.elements.size && RUN !== 'graph')) return;
+  let d; try { d = await (await fetch(`/api/calls?run=${RUN}`)).json(); } catch { return; }
+  const sig = JSON.stringify(d.calls.map((c) => [c.id, c.done]));
+  if (sig === callsPoll) return; callsPoll = sig;
+  CALLS_API = d.calls.length ? d.calls.map((c) => ({ ...c, t: (S.calls.find((x) => x.id === c.id) || {}).t })) : null;
+  renderCallsLater();
+}
+setInterval(pollCalls, 2000);
+function callsPanel(limit = 400) {
+  const calls = (CALLS_API && CALLS_API.length >= S.calls.length ? CALLS_API : S.calls).slice(-limit);
+  if (!calls.length) return '<div class="muted">Starting the session…</div>';
+  const args = (d) => { try { const o = JSON.parse(d); const { reason, ...rest } = o; return { reason, rest: Object.entries(rest).filter(([k]) => !/^(knowledgeId|commitHash|repoId)$/.test(k)).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' · ') }; } catch { return { reason: '', rest: d || '' }; } };
+  return `<div class="calls" style="max-height: 62vh; overflow: auto; display: flex; flex-direction: column; gap: 6px">${calls.map((c) => { const a = args(c.detail); return `
+    <details class="result${c.error ? ' fail' : ''}" ${c === calls[calls.length - 1] && !c.done ? 'open' : ''} style="padding: 6px 10px">
+      <summary style="cursor:pointer; display:flex; gap:8px; align-items:baseline"><span class="ts" style="font-size:11px; color:var(--muted)">${c.t ? time(c.t) : ''}</span><b style="font-family:var(--mono); font-size:12px">${esc((c.tool || '').replace(/^mcp__plumbline__/, '') || c.label)}</b><span style="font-size:12.5px">${esc(a.rest).slice(0, 140)}</span><span class="spacer"></span><span class="muted" style="font-size:11.5px; white-space:nowrap">${c.done ? `${c.error ? 'error · ' : ''}${(c.tokens || 0).toLocaleString()} tokens` : '<span class="st running">waiting</span>'}</span></summary>
+      ${a.reason ? `<div style="font-size:12.5px; color:var(--muted); margin-top:4px">Why: ${esc(a.reason)}</div>` : ''}
+      ${a.rest ? `<div style="font-family:var(--mono); font-size:11.5px; margin-top:4px; word-break:break-all">${esc(a.rest)}</div>` : ''}
+      ${c.preview ? `<pre style="margin:6px 0 0; white-space:pre-wrap; font-size:11.5px; max-height:180px; overflow:auto; background:var(--soft); border:1px solid var(--line); border-radius:6px; padding:6px 8px">${esc(c.preview)}${c.preview.length >= 700 ? ' …' : ''}</pre>` : c.done ? '<div class="muted" style="font-size:12px; margin-top:4px">(this run predates saved results)</div>' : ''}
+    </details>`; }).join('')}</div>`;
+}
+var callsTimer = null;
+function renderCallsLater() { if (callsTimer) return; callsTimer = setTimeout(() => { callsTimer = null; if (VIEW === 'traces') { if (!S.elements.size) renderTraces(); else { const b = document.getElementById('map-calls'); if (b) b.innerHTML = callsPanel(); } } }, 300); }
 function renderTraces() {
   renderTotals();
   if (!S || VIEW !== 'traces') return;
@@ -854,9 +896,12 @@ function renderTraces() {
       $('chain').innerHTML = '<div class="empty">No ByteBell graph run yet, so there is nothing to trace here. Switch to <b>Local search</b> for the memos traces, or start a graph run from <a href="#" data-view="live">Live activity</a> → Connect the ByteBell code graph.</div>';
       return;
     }
-    $('chain').innerHTML = `<div class="empty">${S.start ? `Mapping the code: ${S.reads.size} files read, ${S.searches} searches, ${S.graph} graph queries so far.` : 'Waiting for a run.'}
-      When the map is ready, pick any element to see its path from the button to the database, and what happened when it was clicked.
-      <a href="#" data-view="live">Watch the live activity</a></div>`;
+    $('chain').innerHTML = S.start
+      ? `<div class="chain-head"><h2>${RUN === 'graph' ? 'Mapping through the ByteBell graph' : 'Mapping from the code'}</h2><span class="spacer"></span><span class="st running">${S.done ? 'stopped' : 'live'}</span></div>
+         <p class="exp">${S.graph ? `${S.graph} graph calls` : ''}${S.graph && (S.reads.size || S.searches) ? ', ' : ''}${S.reads.size ? `${S.reads.size} files read` : ''}${S.searches ? `, ${S.searches} searches` : ''} so far. Each call and what came back is below. When the map is ready, every element appears on the left with its path from the button to the database.</p>
+         ${callsPanel()}`
+      : '<div class="empty">Waiting for a run.</div>';
+    const lg = document.querySelector('#chain .calls'); if (lg) lg.scrollTop = lg.scrollHeight;
     return;
   }
   const st = new Map(els.map((e) => [e.id, elStatus(e.id)]));
@@ -927,7 +972,8 @@ function renderChain(e, s) {
     ${hops.map((h, n) => `<div class="hop${n === 0 || n === hops.length - 1 ? ' end' : ''}${n === sus ? ' sus' : ''}"><span class="d"></span><span class="ly">${esc(LAYER[h.layer] || h.layer || '')}</span><span><span class="nm">${esc(h.name || '')}</span>${h.at ? `<span class="at">${esc(h.at)}</span>` : ''}</span>${h.via ? `<span class="via">${esc(h.via)}</span>` : '<span></span>'}</div>`).join('')}
     ${e.trace?.length ? '' : '<p class="note">Built from the map\'s handler and API fields. Maps made from now on record each hop down to storage, with the tool that found it.</p>'}
     ${traceBlock}
-    <div class="result ${tr ? '' : s}"><h3>${tr ? 'In the full run' : 'In the browser'}</h3>${result}</div>`;
+    <div class="result ${tr ? '' : s}"><h3>${tr ? 'In the full run' : 'In the browser'}</h3>${result}</div>
+    ${S.calls.length && RUN === 'graph' ? `<details style="margin-top:8px"><summary style="cursor:pointer; font-size:13px"><b>How the map was built</b>: ${S.calls.length} calls to the ByteBell graph and the code, with what each returned</summary><div id="map-calls">${callsPanel()}</div></details>` : ''}`;
   const lg = document.querySelector('#chain .livelog'); if (lg) lg.scrollTop = lg.scrollHeight;   // newest step in view
 }
 document.addEventListener('click', (ev) => {
@@ -966,7 +1012,12 @@ function handle(e) {
   switch (e.type) {
     case 'reset': reset(); tokReset(); break;
     case 'usage': S.tok.sessions.set(e.session, e.usage); renderTokens(); break;
-    case 'toolresult': { const k = S.tok.kinds[e.kind] ||= { tokens: 0, count: 0 }; k.tokens += e.tokens; k.count += e.count || 1; S.tok.saved += e.saved || 0; renderTokens(); break; }
+    case 'toolresult': { const k = S.tok.kinds[e.kind] ||= { tokens: 0, count: 0 }; k.tokens += e.tokens; k.count += e.count || 1; S.tok.saved += e.saved || 0; renderTokens();
+      if (e.count === undefined) {   // one answer (not the end-of-run totals)
+        const c = (e.id && S.calls.find((x) => x.id === e.id)) || [...S.calls].reverse().find((x) => x.session === e.session && !x.done);
+        if (c) { c.done = true; c.tokens = e.tokens; c.error = e.error; c.preview = e.preview; c.saved = e.saved; if (!S.elements.size || RUN === 'graph') renderCallsLater(); }
+      }
+      break; }
     case 'run.start':
       S.start = e.t; S.budget = e.budget || null; $('dot').className = 'live-dot on';
       $('repo').textContent = e.repo;
@@ -987,7 +1038,8 @@ function handle(e) {
       if (e.cat === 'read' && e.path) fileSeen(e.path);
       if (e.cat === 'search') $('t-search').textContent = ++S.searches;
       if (e.cat === 'graph') $('t-graph').textContent = ++S.graph;
-      if (!S.elements.size) renderTraces();
+      if (e.session === 'map') S.calls.push({ id: e.id, t: e.t, session: e.session, cat: e.cat, tool: e.tool, label: e.label, detail: e.detail, done: false });
+      if (!S.elements.size) renderTraces(); else if (RUN === 'graph') renderCallsLater();
       feed(e.t, e.session, '', ICONS[e.cat] || ICONS.other, e.label, e.detail);
       break;
     }
@@ -995,7 +1047,7 @@ function handle(e) {
     case 'cost': setCost(e.total, e.budget); break;
     case 'map.ready': renderMap(e.map); feed(e.t, '·', 'sys', '🗺', `Map ready: ${e.map.pages.length} pages, ${$('t-els').textContent} elements, ${e.map.flows.length} flows`); break;
     case 'app.log': { const l = $('applog'); l.textContent += e.line; if (l.textContent.length > 50000) l.textContent = l.textContent.slice(-40000); l.scrollTop = l.scrollHeight; break; }
-    case 'app.ready': $('appurl').textContent = e.url; $('appurl').href = e.url; feed(e.t, '·', 'sys', '🌐', `App is up at ${e.url}`); break;
+    case 'app.ready': APP_URL = e.url; renderAppUrl(); feed(e.t, '·', 'sys', '🌐', `App is up at ${e.url}`); break;
     case 'batch.start':
       for (const id of e.flows) { const f = S.flows.get(id); if (f) { f.status = 'running'; f.batch = e.batch; } }
       SESSION_FLOWS[e.batch] = e.flows;
@@ -1057,7 +1109,17 @@ setInterval(() => {
   $('elapsed').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }, 1000);
 
-const NONCE = '__NONCE__';
+var NONCE = '__NONCE__';
+/** After a dashboard restart an open tab holds an old code: fetch the current one and retry once. */
+{ const f0 = window.fetch.bind(window);
+  window.fetch = async (url, init = {}) => {
+    const r = await f0(url, init);
+    const h = init.headers || {};
+    if (r.status !== 403 || !h['x-testthrough-nonce']) return r;
+    try { NONCE = (await (await f0('/api/nonce')).json()).nonce; } catch { return r; }
+    return f0(url, { ...init, headers: { ...h, 'x-testthrough-nonce': NONCE } });
+  };
+}
 let RUN = 'local', INFO = {}, es = null, cmpTimer = null;
 function connect(run) {
   es?.close(); clearInterval(cmpTimer);
@@ -1093,11 +1155,18 @@ async function loadSaved(run) {
     renderFlows();
   }
 }
-$('runs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) connect(b.dataset.r); });
+$('runs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.r === 'graph' && !HAS_GRAPH) { openGraphDialog(); return; }   // connect first, then there is a run to show
+  connect(b.dataset.r);
+});
 
-function openGraphDialog() {
-  $('g-url').value = INFO.defaultGraphUrl || '';
+async function openGraphDialog() {
+  try { INFO = await (await fetch('/info')).json(); } catch {}
+  $('g-url').value = INFO.defaultGraphUrl || 'https://bytebell.ai/mcp';
   $('g-repo').value = INFO.defaultRepo || '';
+  $('g-url-show').textContent = $('g-url').value.replace(/^https?:\/\//, '');
+  $('g-repo-show').textContent = $('g-repo').value || 'found by the graph';
   $('g-token').value = ''; $('g-err').textContent = '';
   $('graphDlg').showModal(); $('g-token').focus();
 }
@@ -1109,6 +1178,7 @@ $('graphForm').addEventListener('submit', async (e) => {
     const r = await fetch('/api/graph-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE },
       body: JSON.stringify({ url: $('g-url').value, token: $('g-token').value, repo: $('g-repo').value, budget: Number($('g-budget').value) || undefined }) });
     const data = await r.json();
+    if (data.needsServers) { $('g-err').innerHTML = `${esc(data.error)} <a href="#" data-view="servers" onclick="document.getElementById('graphDlg').close()">Open Servers</a>`; return; }
     if (!r.ok) throw new Error(data.error || 'Could not start');
     $('g-token').value = '';
     $('graphDlg').close();

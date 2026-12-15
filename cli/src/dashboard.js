@@ -17,7 +17,7 @@ const CLI = fileURLToPath(new URL('../bin/testthrough.js', import.meta.url));
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8' };
 
 // ByteBell's hosted code-graph MCP endpoint; PLUMBLINE_MCP_URL or TESTTHROUGH_GRAPH_URL override it.
-const DEFAULT_GRAPH_URL = process.env.TESTTHROUGH_GRAPH_URL || 'https://kube.mcp.bytebell.ai/mcp';
+const DEFAULT_GRAPH_URL = process.env.TESTTHROUGH_GRAPH_URL || 'https://bytebell.ai/mcp';
 const RUNS = { local: '', graph: 'graph' };   // run name -> folder under .testthrough/
 
 /** Tails one events.jsonl and fans its lines out to SSE clients. */
@@ -164,6 +164,25 @@ function traceState(dir, childRunning) {
   };
 }
 
+/** The map session's tool calls with what each returned, from its transcript (written as it happens). */
+function mapCalls(dir) {
+  let lines = [];
+  try { lines = readFileSync(join(dir, 'transcript-map.jsonl'), 'utf8').split('\n').filter(Boolean); } catch { return { calls: [] }; }
+  const calls = [], byId = new Map();
+  const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => x.text || '').join(' ') : '');
+  for (const l of lines) {
+    let e; try { e = JSON.parse(l); } catch { continue; }
+    for (const b of Array.isArray(e.message?.content) ? e.message.content : []) {
+      if (b.type === 'tool_use' && b.name !== 'ToolSearch') { const c = { id: b.id, tool: b.name, detail: JSON.stringify(b.input ?? {}).slice(0, 600), done: false }; calls.push(c); byId.set(b.id, c); }
+      if (b.type === 'tool_result' && byId.has(b.tool_use_id)) {
+        const c = byId.get(b.tool_use_id), t = text(b.content);
+        Object.assign(c, { done: true, error: !!b.is_error, tokens: Math.round(t.length / 4), preview: t.replace(/\s+/g, ' ').trim().slice(0, 700) });
+      }
+    }
+  }
+  return { calls };
+}
+
 const countBy = (list = [], key) => list.reduce((m, x) => ((m[x[key]] = (m[x[key]] || 0) + 1), m), {});
 
 /**
@@ -183,13 +202,16 @@ export function startDashboard({ outDir, port = 4800 }) {
 
   async function startGraphRun(body) {
     if (graphChild) return [409, { error: 'A graph run is already going.' }];
-    const url = String(body.url || DEFAULT_GRAPH_URL).trim();
+    let url = String(body.url || DEFAULT_GRAPH_URL).trim();
+    if (/\/\/kube\.mcp\.bytebell\.ai\b/.test(url)) url = DEFAULT_GRAPH_URL;   // the old default never answered
     const token = String(body.token || '').trim();
     const repo = String(body.repo || '').trim();
     if (!/^https?:\/\/[^\s]+$/.test(url)) return [400, { error: 'Enter the MCP URL, starting with https://' }];
     if (!token) return [400, { error: 'Enter your Plumbline MCP token.' }];
     const problem = await checkPlumbline({ url, token });
     if (problem) return [400, { error: problem }];
+    const down = (await serverStatus()).servers.filter((s) => s.kind !== 'frontend' && s.kind !== 'remote' && s.required && s.up === false);
+    if (down.length) return [409, { error: `The token works. Start ${down.map((s) => s.name).join(' and ')} first, then press start again.`, needsServers: down.map((s) => s.id) }];
 
     const opts = readJson(join(root, 'run-options.json')) || {};
     const args = [CLI, 'run', '--out', 'graph', '--graph-only', '--no-dashboard', '--fail-on', 'never'];
@@ -209,6 +231,16 @@ export function startDashboard({ outDir, port = 4800 }) {
     graphChild = spawn(process.execPath, args, { cwd: repoDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
     graphChild.stdout.pipe(logStream);
     graphChild.stderr.pipe(logStream);
+    const early = await new Promise((done) => {   // a run that dies in its first seconds says why, here
+      const t = setTimeout(() => done(null), 5000);
+      graphChild.once('close', (code) => { clearTimeout(t); done(code); });
+    });
+    if (early !== null) {
+      graphChild = null;   // nothing is running: the next start must not be refused
+      let out = ''; try { out = readFileSync(join(dirFor('graph'), 'cli.log'), 'utf8'); } catch {}
+      const lines = out.split('\n').filter(Boolean); const at = lines.findIndex((l) => /^testthrough:/.test(l));
+      return [500, { error: (at >= 0 ? lines.slice(at) : lines.slice(-6)).join('\n').replace(/^testthrough:\s*/, '') || `The graph run stopped (exit ${early}).` }];
+    }
     graphChild.on('close', () => { graphChild = null; });
     return [202, { ok: true }];
   }
@@ -368,7 +400,10 @@ export function startDashboard({ outDir, port = 4800 }) {
     const run = RUNS[url.searchParams.get('run')] !== undefined ? url.searchParams.get('run') : 'local';
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 
-    if (url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    if (url.pathname === '/') {   // read on every load, so a newer page shows without restarting (and stopping the servers it started)
+      let html = page; try { html = readFileSync(new URL('./dashboard.html', import.meta.url), 'utf8').replace('__NONCE__', nonce); } catch {}
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(html);
+    }
     if (url.pathname === '/events') return tails[run].attach(req, res);
 
     if (url.pathname === '/info') {
@@ -381,6 +416,8 @@ export function startDashboard({ outDir, port = 4800 }) {
         runState: Object.fromEntries(Object.keys(RUNS).map((r) => [r, runState(dirFor(r), tails[r])])),
       });
     }
+    if (url.pathname === '/api/nonce') return json(200, { nonce });
+    if (url.pathname === '/api/calls') return json(200, mapCalls(dirFor(run)));
     if (url.pathname === '/api/compare') {
       return json(200, Object.fromEntries(Object.keys(RUNS).map((r) => [r, summarizeRun(dirFor(r), tails[r])])));
     }

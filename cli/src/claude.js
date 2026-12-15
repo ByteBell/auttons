@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync , appendFileSync } from 'node:fs';
 import { plumblineMcpEntry } from './plumbline.js';
 
 export function claudeInstalled() {
@@ -115,6 +115,7 @@ export function runClaude({ cwd, prompt, args, log, prefix = '', transcriptFile,
   return new Promise((resolve, reject) => {
     const child = spawn('claude', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     const transcript = [];
+    if (transcriptFile) writeFileSync(transcriptFile, '');   // written as it happens, so a dashboard can show results live
     let buffer = '';
     let result = null;
     let stderr = '';
@@ -132,6 +133,7 @@ export function runClaude({ cwd, prompt, args, log, prefix = '', transcriptFile,
         buffer = buffer.slice(nl + 1);
         if (!line) continue;
         transcript.push(line);
+        if (transcriptFile) appendFileSync(transcriptFile, line + '\n');
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === 'assistant') {
@@ -150,7 +152,7 @@ export function runClaude({ cwd, prompt, args, log, prefix = '', transcriptFile,
             if (b.type === 'tool_use' && b.name !== 'ToolSearch') {
               const d = describeTool(b.name, b.input);
               log(`  ${prefix}→ ${d.label}`);
-              emit('tool', { ...d, tool: b.name, detail: JSON.stringify(b.input ?? {}).slice(0, 400) });
+              emit('tool', { ...d, id: b.id, tool: b.name, detail: JSON.stringify(b.input ?? {}).slice(0, 400) });
             } else if (b.type === 'text' && b.text?.trim()) {
               // Claude's narration; the final message carries the JSON, so trim it out.
               const text = b.text.replace(/<testthrough-(flowmap|report)>[\s\S]*$/, '').trim();
@@ -167,7 +169,9 @@ export function runClaude({ cwd, prompt, args, log, prefix = '', transcriptFile,
             context[kind].count++;
             const saved = kind === 'graph' ? plumblineSaved(text) : 0;
             graphSaved += saved;
-            emit('toolresult', { kind, tokens, saved });
+            // A short excerpt of what came back, so the dashboard can show each call next to its answer.
+            const preview = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 700);
+            emit('toolresult', { kind, tokens, saved, id: b.tool_use_id, error: !!b.is_error, preview });
           }
         } else if (ev.type === 'result') {
           result = ev;
@@ -177,7 +181,7 @@ export function runClaude({ cwd, prompt, args, log, prefix = '', transcriptFile,
     child.stderr.on('data', (c) => { stderr += c; });
     child.on('error', reject);
     child.on('close', (code) => {
-      if (transcriptFile) writeFileSync(transcriptFile, transcript.join('\n') + '\n');
+      // (the transcript was appended line by line above)
       if (!result) {
         emit('error', { message: `Claude Code exited (${code}) without a result. ${stderr.slice(-300)}` });
         return reject(new Error(`Claude Code exited (${code}) without a result.\n${stderr.slice(-2000)}`));

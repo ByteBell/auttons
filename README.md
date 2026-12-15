@@ -188,7 +188,7 @@ Settings can live in `testthrough.config.json` in your repository:
   "focus": "checkout and settings",
   "notes": "Anything the testers should know, e.g. the staging payment card",
   "credentials": { "email": "tester@example.com", "password": "..." },
-  "plumbline": { "url": "https://kube.mcp.bytebell.ai/mcp", "repo": "your-repo" }
+  "plumbline": { "url": "https://bytebell.ai/mcp", "repo": "your-repo" }
 }
 ```
 
@@ -279,19 +279,19 @@ The map switches to the graph at 2,500 files, where local search starts to miss 
 ### How to use it
 
 1. **Index your repository** on [bytebell.ai](https://bytebell.ai) and note its name in the index (for example `actual`).
-2. **Get an MCP token** from your ByteBell account.
-3. **Run with three environment variables:**
+2. **Get your MCP token** from your ByteBell account. It starts with `mcp_`, and it is the `access_token` in the MCP link ByteBell gives you (`https://bytebell.ai/mcp?access_token=mcp_...`).
+3. **Run with the token.** The address defaults to `https://bytebell.ai/mcp`, and the repository is matched in the index:
 
    ```sh
-   export PLUMBLINE_MCP_URL=https://kube.mcp.bytebell.ai/mcp
-   export PLUMBLINE_TOKEN=...            # never put this in a file in the repo
-   export PLUMBLINE_REPO=actual          # the repository's name in the index
+   export PLUMBLINE_TOKEN=mcp_...        # never put this in a file in the repo
    npx testthrough run
    ```
 
-   The first line of the run says which way it maps: `Mapping with the Plumbline code graph (https://kube.mcp.bytebell.ai/mcp)`.
+   Set `PLUMBLINE_REPO=actual` when the repository's name in the index differs from its folder, and `PLUMBLINE_MCP_URL` only for a self-hosted ByteBell.
 
-4. **Or start it from the dashboard:** on **Live activity**, press *Connect the ByteBell code graph*, paste the URL, token and repository name, set a budget, and press *Check token and start*. It runs a graph-only map into `.testthrough/graph/`, so afterwards **Compare both** shows what local search and the graph each found.
+   The first line of the run says which way it maps: `Mapping with the Plumbline code graph (https://bytebell.ai/mcp)`.
+
+4. **Or start it from the dashboard:** press **Connect ByteBell graph** next to *Local search*, paste your token, set a budget, and press *Check token and start*. It runs a graph-only map into `.testthrough/graph/`, so afterwards **Compare both** shows what local search and the graph each found.
 
 You can keep the URL and repository name in `testthrough.config.json` under `"plumbline"`; the token is only ever read from `PLUMBLINE_TOKEN`.
 
