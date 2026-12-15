@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>testthrough · live</title>
+<title>auttons · live</title>
 <style>
   [hidden] { display: none !important; }   /* hidden controls stay hidden, whatever their display style */
   :root {
@@ -235,12 +235,12 @@
 </head>
 <body>
 <header>
-  <h1><span id="dot" class="live-dot"></span>testthrough</h1>
+  <h1><span id="dot" class="live-dot"></span>auttons</h1>
   <div class="meta">
     <span id="repo">waiting for a run…</span>
     <span id="mode" class="badge" hidden></span>
     <span id="files"></span>
-    <span id="appbox" hidden title="The web app being tested: the browser sessions open this address and click through it. It is your app, not part of testthrough."><span class="muted">App under test:</span> <a id="appurl" target="_blank" rel="noopener"></a> <span id="appstate"></span></span>
+    <span id="appbox" hidden title="The web app being tested: the browser sessions open this address and click through it. It is your app, not part of auttons."><span class="muted">App under test:</span> <a id="appurl" target="_blank" rel="noopener"></a> <span id="appstate"></span></span>
   </div>
   <div class="runs" id="runs"><button data-r="local" class="on">Local search</button><button data-r="graph">ByteBell graph</button><button data-r="compare">Compare both</button></div>
   <div class="runs" id="views" aria-label="View"><button data-v="traces" class="on">Traces</button><button data-v="live">Live activity</button><button data-v="servers">Servers <span id="srv-count" class="muted"></span></button><button data-v="data">Data <span id="data-count" class="muted"></span></button></div>
@@ -276,7 +276,7 @@
       <label>Repository name in the index <input id="g-repo" placeholder="e.g. memos" /></label>
     </details>
     <label>Budget (USD) <input id="g-budget" type="number" min="1" step="1" value="15" /></label>
-    <p>The token goes only to this local dashboard and the run it starts, sent as an Authorization header. It is not written to testthrough.config.json or shown again.</p>
+    <p>The token goes only to this local dashboard and the run it starts, sent as an Authorization header. It is not written to auttons.config.json or shown again.</p>
     <div class="err" id="g-err"></div>
     <div class="row"><button type="button" class="btn ghost" id="g-cancel">Cancel</button><button type="submit" class="btn" id="g-go">Check token and start</button></div>
   </form>
@@ -286,7 +286,7 @@
   <div class="srv-wrap">
     <div class="srv-intro">
       <h2>Servers this run needs</h2>
-      <p>Claude Code reads this repository's code (scripts, dev proxy settings, compose files, entry points, READMEs) and lists every server the app needs, with how the repository itself starts it and where in the code that was found. Nothing runs while it looks. Read what a server is and what it will run before you start it. A server started here stops when the dashboard stops; its output is saved in <code>.testthrough/servers/</code>.</p>
+      <p>Claude Code reads this repository's code (scripts, dev proxy settings, compose files, entry points, READMEs) and lists every server the app needs, with how the repository itself starts it and where in the code that was found. Nothing runs while it looks. Read what a server is and what it will run before you start it. A server started here stops when the dashboard stops; its output is saved in <code>.auttons/servers/</code>.</p>
       <div id="srv-discover" class="actions" style="margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap"></div>
     </div>
     <div id="srv-list"><div class="empty">Checking…</div></div>
@@ -297,7 +297,7 @@
   <div class="srv-wrap">
     <div class="srv-intro">
       <h2>Database: schema and data</h2>
-      <p>Claude Code reads the production code (the newest migrations, schema files and models, not tests or fixtures) and lists every table and column with the <code>file:line</code> that defines it. testthrough then checks each one: the cited line must name it (<span class="ok">✓</span>). When the database is a local SQLite file, it also opens it read-only and compares it with the code. Dummy data goes in through the app's own API, so the production code validates every row, and includes a test account the tests sign in with. Values in password, hash, token and key columns are hidden.</p>
+      <p>Claude Code reads the production code (the newest migrations, schema files and models, not tests or fixtures) and lists every table and column with the <code>file:line</code> that defines it. auttons then checks each one: the cited line must name it (<span class="ok">✓</span>). When the database is a local SQLite file, it also opens it read-only and compares it with the code. Dummy data goes in through the app's own API, so the production code validates every row, and includes a test account the tests sign in with. Values in password, hash, token and key columns are hidden.</p>
       <div id="data-actions" class="actions" style="margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap"></div>
     </div>
     <div id="data-body"><div class="empty">Loading…</div></div>
@@ -441,6 +441,11 @@ function applyRunTabs(i) {
   g.title = HAS_GRAPH ? 'The run mapped through the ByteBell code graph' : 'Paste your ByteBell MCP URL and token to map this repository through the code graph';
   document.querySelector('#runs [data-r="compare"]').hidden = !(i?.runs?.graph);   // nothing to compare until a graph run has results
 }
+// A graph run started elsewhere (another tab, the terminal) turns "Connect" into the graph tab without a reload.
+setInterval(async () => {
+  if (HAS_GRAPH) return;
+  try { const i = await (await fetch('/info')).json(); INFO = { ...INFO, ...i }; applyRunTabs(i); } catch {}
+}, 5000);
 async function renderGraph(runInfo) {
   let i = {}; try { i = await (await fetch('/info')).json(); } catch {}
   INFO = i; applyRunTabs(i);
@@ -457,7 +462,7 @@ async function renderGraph(runInfo) {
     <div class="code">${copyBtn()}<pre>export PLUMBLINE_MCP_URL=${esc(url)}
 export PLUMBLINE_TOKEN=&lt;your Plumbline token&gt;
 export PLUMBLINE_REPO=${esc(i.defaultRepo || '<repo name>')}
-npx testthrough run --graph-only --out graph</pre></div>
+npx auttons run --graph-only --out graph</pre></div>
     <h3>Or add the graph to your own Claude Code</h3>
     <div class="code">${copyBtn()}<pre>claude mcp add --transport http bytebell ${esc(url)} --header "Authorization: Bearer $PLUMBLINE_TOKEN"</pre></div>`;
   if ($('g-open')) $('g-open').onclick = openGraphDialog;   // absent while a graph run is going
@@ -596,7 +601,7 @@ function addIssues(list) {
   renderTraces();
 }
 
-// ---------------------------------------------------------------- trace runs (testthrough trace)
+// ---------------------------------------------------------------- trace runs (auttons trace)
 var TR = { results: {}, pending: [], running: false }, trSig = '';
 async function pollTrace() {
   if (document.body.classList.contains('comparing')) return;
@@ -622,7 +627,7 @@ async function startTrace(ids) {
   const headed = $('el-headed').checked;
   if (!confirm(`Test ${ids.length} element${ids.length > 1 ? 's' : ''} one at a time ${headed ? 'in a Chrome window you can watch' : 'in a headless browser'} and find why and where each failure breaks?\n\nUses your Claude Code (Sonnet), up to $${est.toFixed(2)}.`)) return;
   try {
-    const r = await fetch('/api/trace-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE }, body: JSON.stringify({ ids, headed }) });
+    const r = await fetch('/api/trace-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-auttons-nonce': NONCE }, body: JSON.stringify({ ids, headed }) });
     const d = await r.json();
     if (d.needsServers) {   // nothing was started or spent: say which servers are missing and go there
       if (confirm(`${d.error}\n\nOpen the Servers view?`)) setView('servers', true);
@@ -738,10 +743,10 @@ async function dataAction(kind) {
   if (kind === 'discover' && !confirm('Read this repository\'s code for its database, schema and a dummy-data plan?\n\nRead-only: nothing runs and the database is not opened by Claude. Uses your Claude Code (Sonnet), about $0.30, at most $2.')) return;
   if (kind === 'seed') {
     const s = DATA?.seed;
-    if (!confirm(`Add dummy data to your local database?\n\n${s.steps.length} requests go to the "${s.server}" server on localhost, in this order, and stop at the first failure:\n${s.steps.map((x, n) => `${n + 1}. ${x.method} ${x.path}  ${x.name}`).join('\n')}\n\n${s.login ? `This creates the test account "${s.login.username}" with a generated password, saved owner-only in .testthrough/test-account.json. Tests then sign in with it.` : ''}`)) return;
+    if (!confirm(`Add dummy data to your local database?\n\n${s.steps.length} requests go to the "${s.server}" server on localhost, in this order, and stop at the first failure:\n${s.steps.map((x, n) => `${n + 1}. ${x.method} ${x.path}  ${x.name}`).join('\n')}\n\n${s.login ? `This creates the test account "${s.login.username}" with a generated password, saved owner-only in .auttons/test-account.json. Tests then sign in with it.` : ''}`)) return;
   }
   try {
-    const r = await fetch(`/api/data/${kind}`, { method: 'POST', headers: { 'x-testthrough-nonce': NONCE } });
+    const r = await fetch(`/api/data/${kind}`, { method: 'POST', headers: { 'x-auttons-nonce': NONCE } });
     const out = await r.json();
     if (!r.ok) throw new Error(out.error || 'Could not start');
     pollData();
@@ -774,7 +779,7 @@ function renderServers() {
   $('srv-discover').innerHTML = SRVINFO.discovering
     ? `<span class="st running">reading the code…</span> <span class="muted" style="font-size:12px; white-space:pre-wrap">${esc(SRVINFO.discoverLog || '')}</span>`
     : `<button class="btn${di ? ' ghost' : ''}" data-srv-discover="1">${di ? 'Look again' : 'Find the servers in the code'}</button>
-       <span class="muted" style="font-size:12.5px">${di ? `${di.count} found in the code ${esc(new Date(di.at).toLocaleString())} (${di.source === 'map' ? 'while mapping' : 'server scan'}).` : 'Not looked yet: below are only testthrough\'s own API and the app\'s dev script.'}</span>`;
+       <span class="muted" style="font-size:12.5px">${di ? `${di.count} found in the code ${esc(new Date(di.at).toLocaleString())} (${di.source === 'map' ? 'while mapping' : 'server scan'}).` : 'Not looked yet: below are only auttons\'s own API and the app\'s dev script.'}</span>`;
   const since = (t) => { const s = Math.floor((Date.now() - t) / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
   $('srv-list').innerHTML = SRV.map((s) => {
     const state = s.up === true ? 'up' : s.up === false ? 'down' : '';
@@ -788,7 +793,7 @@ function renderServers() {
       <p class="srv-role">${esc(s.role)}</p>
       <dl>
         <dt>Address</dt><dd>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a>` : s.port ? `port ${s.port}` : '<span class="muted">unknown until it starts</span>'}</dd>
-        ${s.moved ? `<dt>Port</dt><dd>${s.moved.to} <span class="muted">· the code uses ${s.moved.from}, but ${esc(s.moved.reason)}. Servers that call it are pointed at ${s.moved.to}. Kept in .testthrough/ports.json.</span></dd>` : ''}
+        ${s.moved ? `<dt>Port</dt><dd>${s.moved.to} <span class="muted">· the code uses ${s.moved.from}, but ${esc(s.moved.reason)}. Servers that call it are pointed at ${s.moved.to}. Kept in .auttons/ports.json.</span></dd>` : ''}
         ${s.owner ? `<dt>Answered by</dt><dd>${esc(s.owner.command)} <span class="muted">(pid ${s.owner.pid})</span>${m && m.running && m.pid !== s.owner.pid ? '' : ''}${!m ? ' <span class="muted">· not started here: check it really is this server and not another program on the same port</span>' : ''}</dd>` : ''}
         ${s.dependsOn.length ? `<dt>Needs first</dt><dd>${s.dependsOn.map(esc).join(', ')}</dd>` : ''}
         ${s.evidence.length ? `<dt>Found in</dt><dd><code>${s.evidence.map(esc).join('</code>, <code>')}</code></dd>` : ''}
@@ -801,7 +806,7 @@ function renderServers() {
         ${canStart ? `<button class="btn" data-srv-start="${esc(s.id)}">Start</button>` : ''}
         ${m && m.running ? `<button class="btn ghost" data-srv-stop="${esc(s.id)}">Stop</button>` : ''}
         ${s.up === true && !m ? '<span class="muted" style="font-size:12px">Already running outside this dashboard.</span>' : ''}
-        ${s.blockedBy ? `<span style="font-size:12.5px; color: var(--fail)">Cannot start: port ${s.port} is held by <b>${esc(s.blockedBy.command)}</b> (pid ${s.blockedBy.pid}). Free that port first; testthrough keeps the port the code uses.</span>` : ''}
+        ${s.blockedBy ? `<span style="font-size:12.5px; color: var(--fail)">Cannot start: port ${s.port} is held by <b>${esc(s.blockedBy.command)}</b> (pid ${s.blockedBy.pid}). Free that port first; auttons keeps the port the code uses.</span>` : ''}
         ${m ? `<button class="btn ghost" data-srv-log="${esc(s.id)}">${srvOpenLogs.has(s.id) ? 'Hide output' : 'Show output'}</button>` : ''}
       </div>
       ${m && srvOpenLogs.has(s.id) ? `<pre>${esc(m.log.join('\n'))}</pre>` : ''}
@@ -814,7 +819,7 @@ async function serverAction(kind, id) {
   if (kind === 'start' && !confirm(`Start "${s.name}"?\n\nCommand:  ${s.command}\nRuns in:  ${s.cwd}\nAddress:  ${s.url || 'found from its output'}${s.env.length ? `\nEnvironment:  ${s.env.join(', ')}` : ''}\n\nIt runs on this machine until you stop it or close the dashboard.`)) return;
   if (kind === 'stop' && !confirm(`Stop "${s.name}" (pid ${s.managed?.pid})?`)) return;
   try {
-    const r = await fetch(`/api/servers/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE }, body: JSON.stringify({ id }) });
+    const r = await fetch(`/api/servers/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-auttons-nonce': NONCE }, body: JSON.stringify({ id }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Failed');
     if (kind === 'start') srvOpenLogs.add(id);
@@ -826,7 +831,7 @@ document.addEventListener('click', (ev) => {
   if (!b) return;
   if (b.dataset.srvDiscover) {
     if (!confirm('Find the servers this app needs by reading its code?\n\nOne read-only Claude Code session (Sonnet): it reads files, runs nothing, starts nothing. Up to $1.50.')) return;
-    fetch('/api/servers/discover', { method: 'POST', headers: { 'x-testthrough-nonce': NONCE } })
+    fetch('/api/servers/discover', { method: 'POST', headers: { 'x-auttons-nonce': NONCE } })
       .then((r) => r.json()).then((d) => { if (d.error) alert(d.error); pollServers(); });
     return;
   }
@@ -1115,9 +1120,9 @@ var NONCE = '__NONCE__';
   window.fetch = async (url, init = {}) => {
     const r = await f0(url, init);
     const h = init.headers || {};
-    if (r.status !== 403 || !h['x-testthrough-nonce']) return r;
+    if (r.status !== 403 || !h['x-auttons-nonce']) return r;
     try { NONCE = (await (await f0('/api/nonce')).json()).nonce; } catch { return r; }
-    return f0(url, { ...init, headers: { ...h, 'x-testthrough-nonce': NONCE } });
+    return f0(url, { ...init, headers: { ...h, 'x-auttons-nonce': NONCE } });
   };
 }
 let RUN = 'local', INFO = {}, es = null, cmpTimer = null;
@@ -1175,7 +1180,7 @@ $('graphForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('g-go').disabled = true; $('g-err').textContent = ''; $('g-go').textContent = 'Checking the token…';
   try {
-    const r = await fetch('/api/graph-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE },
+    const r = await fetch('/api/graph-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-auttons-nonce': NONCE },
       body: JSON.stringify({ url: $('g-url').value, token: $('g-token').value, repo: $('g-repo').value, budget: Number($('g-budget').value) || undefined }) });
     const data = await r.json();
     if (data.needsServers) { $('g-err').innerHTML = `${esc(data.error)} <a href="#" data-view="servers" onclick="document.getElementById('graphDlg').close()">Open Servers</a>`; return; }
