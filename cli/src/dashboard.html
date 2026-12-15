@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>testthrough · live</title>
 <style>
+  [hidden] { display: none !important; }   /* hidden controls stay hidden, whatever their display style */
   :root {
     --bg: #f6f7f9; --panel: #fff; --fg: #17191c; --muted: #6b7280; --line: #e5e7eb; --soft: #f1f3f6;
     --accent: #2f5bd3; --pass: #1f8f4e; --fail: #c62f2f; --warn: #b7791f; --run: #2f5bd3;
@@ -309,6 +310,7 @@
       <input id="el-q" type="search" placeholder="Filter by label, id or file" aria-label="Filter elements" />
       <div class="runs" id="el-f"><button data-f="all" class="on">All<span></span></button><button data-f="fail">Failing<span></span></button><button data-f="pass">Passed<span></span></button><button data-f="untested">Not tested<span></span></button></div>
       <button class="btn ghost" id="el-trace" style="flex: 1 1 100%; font-size: 12.5px; padding: 5px 10px">Trace these</button>
+      <span id="el-trace-hint" class="muted" style="flex: 1 1 100%; font-size: 12px"></span>
       <label style="flex: 1 1 100%; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center"><input type="checkbox" id="el-headed" checked /> Show the browser (opens Chrome on this machine)</label>
       <div id="el-status" style="flex: 1 1 100%; font-size: 12px"></div>
     </div>
@@ -413,7 +415,7 @@ function renderTokens() {
   const t = S.tok; let all = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
   const rows = [...t.sessions.entries()].map(([s, u]) => { for (const k in all) all[k] += u[k] || 0; return [s, u]; });
   const tot = (u) => u.input + u.cacheWrite + u.cacheRead + u.output;
-  document.querySelector('#tok-table tbody').innerHTML = rows.map(([s, u]) => `<tr><td>${esc(s)}</td><td>${fmtN(u.input)}</td><td>${fmtN(u.cacheWrite)}</td><td>${fmtN(u.cacheRead)}</td><td>${fmtN(u.output)}</td><td>${fmtN(tot(u))}</td></tr>`).join('')
+  document.querySelector('#tok-table tbody').innerHTML = rows.map(([s, u]) => `<tr><td title="${esc(sessionTitle(s))}">${esc(sessionName(s))}</td><td>${fmtN(u.input)}</td><td>${fmtN(u.cacheWrite)}</td><td>${fmtN(u.cacheRead)}</td><td>${fmtN(u.output)}</td><td>${fmtN(tot(u))}</td></tr>`).join('')
     + (rows.length > 1 ? `<tr class="sum"><td>all</td><td>${fmtN(all.input)}</td><td>${fmtN(all.cacheWrite)}</td><td>${fmtN(all.cacheRead)}</td><td>${fmtN(all.output)}</td><td>${fmtN(tot(all))}</td></tr>` : '');
   $('tok-total').textContent = fmtN(tot(all));
   const code = ['read', 'search', 'graph'].reduce((n, k) => n + (t.kinds[k]?.tokens || 0), 0);
@@ -427,16 +429,22 @@ function renderTokens() {
   $('tok-saved').innerHTML = t.saved ? `<div class="saved">Plumbline reported saving ${fmtN(t.saved)} tokens this run: file content Claude didn't have to read.</div>` : '';
 }
 function copyBtn(text) { return `<button onclick="navigator.clipboard.writeText(this.nextElementSibling.textContent);this.textContent='Copied'">Copy</button>`; }
+/** The ByteBell graph and Compare tabs show nothing until a graph run exists, so they appear only then. */
+function applyRunTabs(i) {
+  const has = !!(i?.runs?.graph || i?.graphRunning);
+  document.querySelectorAll('#runs [data-r="graph"], #runs [data-r="compare"]').forEach((b) => { b.hidden = !has; });
+  $('runs').hidden = !has;   // one run only: no switcher at all
+}
 async function renderGraph(runInfo) {
   let i = {}; try { i = await (await fetch('/info')).json(); } catch {}
-  INFO = i;
+  INFO = i; applyRunTabs(i);
   const url = (runInfo && runInfo.plumbline) || i.defaultGraphUrl;
   const big = i.fileCount > (i.largeRepo || 2500);
   const on = RUN === 'graph' && runInfo && runInfo.plumbline;
   $('graph').innerHTML = `
     <div class="status ${on ? 'on' : ''}">${on ? `This run explores the code only through the graph at <code>${esc(url)}</code>.` :
       `This view maps with local code search.${big ? ` The repository has ${(i.fileCount || 0).toLocaleString()} files, over the ${(i.largeRepo || 2500).toLocaleString()} where local search starts missing flows.` : ''}`}</div>
-    <p><button class="btn" id="g-open" ${i.graphRunning ? 'disabled' : ''}>${i.graphRunning ? 'Graph run in progress…' : 'Explore with the graph (MCP only)'}</button></p>
+    <p>${i.graphRunning ? '<span class="st running">Graph run in progress</span> <a href="#" onclick="document.querySelector(\'#runs [data-r=graph]\').click(); return false">watch it</a>' : '<button class="btn" id="g-open">Explore with the graph (MCP only)</button>'}</p>
     <h3>1. Index this repository on bytebell.ai</h3>
     ${i.repoUrl ? `<div class="code">${copyBtn()}<pre>${esc(i.repoUrl)}</pre></div>` : '<p>Add the repository by its GitHub URL.</p>'}
     <h3>2. Click the button above, or run it from a terminal</h3>
@@ -680,7 +688,7 @@ function renderData() {
   $('data-actions').innerHTML = d.busy
     ? `<span class="st running">${esc(d.busy)}…</span> <span class="muted" style="font-size:12px; white-space:pre-wrap">${esc(d.log || '')}</span>`
     : `<button class="btn${sch ? ' ghost' : ''}" data-data="discover">${sch ? 'Read the code again' : 'Read the schema from the code'}</button>
-       ${sch?.tables ? `<button class="btn" data-data="seed" ${d.seed?.steps?.length ? '' : 'disabled title="No dummy-data plan came back"'}>Add dummy data</button>` : ''}
+       ${sch?.tables && d.seed?.steps?.length ? '<button class="btn" data-data="seed">Add dummy data</button>' : sch?.tables ? '<span class="muted" style="font-size:12.5px">No dummy-data plan came back; read the code again.</span>' : ''}
        <span class="muted" style="font-size:12.5px">${sch ? `Read ${esc(new Date(sch.foundAt).toLocaleString())}.` : 'Not read yet. Uses your Claude Code (Sonnet), read-only, about $0.30.'}${d.account ? ` Test account: <b>${esc(d.account)}</b> (tests sign in with it).` : ''}</span>`;
   if (!sch) { $('data-body').innerHTML = d.log && !d.busy ? `<pre class="trace-err">${esc(d.log)}</pre>` : ''; return; }
   const db = sch.database || {}, sm = sch.summary, cmp = d.compare, live = d.live || {};
@@ -870,8 +878,10 @@ function renderTraces() {
   $('el-count').textContent = shown.length === els.length ? `${els.length}` : `${shown.length} of ${els.length}`;
   SHOWN = shown.map((e) => e.id);
   const busy = TR.running || RUN !== 'local';
-  $('el-trace').disabled = busy || !shown.length || shown.length > 50;
-  $('el-trace').textContent = shown.length > 50 ? 'Filter to 50 or fewer to trace' : `Trace these ${shown.length}`;
+  const canTrace = !busy && shown.length > 0 && shown.length <= 50;
+  $('el-trace').hidden = !canTrace;   // never a dead button: hidden, and the hint says why
+  $('el-trace').textContent = `Trace these ${shown.length}`;
+  $('el-trace-hint').textContent = canTrace ? '' : RUN !== 'local' ? 'Tests run on the Local search map.' : TR.running ? 'A test is running.' : shown.length > 50 ? `Filter to 50 or fewer to test them (now ${shown.length}).` : '';
   $('el-status').innerHTML = TR.running
     ? `<span class="st running">tracing</span> ${TR.pending.length} element(s) in this session · $${(TR.costUsd || 0).toFixed(2)}${TR.activity ? ` · <span class="muted">${esc(TR.activity)}</span>` : ''}`
     : TR.error ? `<div class="trace-err"><b>The last trace stopped before testing anything.</b>\n${esc(TR.error.message)}${/server/i.test(TR.error.message) ? `\n<a href="#" data-view="servers">Open the Servers view</a>` : ''}</div>`
@@ -911,7 +921,7 @@ function renderChain(e, s) {
       : '<div class="muted">Not in any flow.</div>';
   $('chain').innerHTML = `
     <div class="chain-head"><h2>${tid(e.id) ? `<span class="bugid" style="font-size:13px">${esc(tid(e.id))}</span> ` : ''}${esc(e.label || e.id)}</h2><span class="where">${esc(e.page)} · ${esc(e.id)}</span><span class="spacer"></span><span class="st ${s}">${ST_LABEL[s]}</span>
-      <button class="btn ghost" data-trace-run="${esc(e.id)}" ${busy ? `disabled title="${RUN !== 'local' ? 'Element traces run on the local-search map' : 'A trace is already running'}"` : ''}>${tr ? 'Test again' : 'Test this element'}</button></div>
+      ${busy ? `<span class="muted" style="font-size:12.5px">${RUN !== 'local' ? 'Tests run on the Local search map.' : 'A test is running.'}</span>` : `<button class="btn ghost" data-trace-run="${esc(e.id)}">${tr ? 'Test again' : 'Test this element'}</button>`}</div>
     ${e.expected ? `<p class="exp">Expected: ${esc(e.expected)}</p>` : ''}
     ${liveBlock(e.id)}
     ${hops.map((h, n) => `<div class="hop${n === 0 || n === hops.length - 1 ? ' end' : ''}${n === sus ? ' sus' : ''}"><span class="d"></span><span class="ly">${esc(LAYER[h.layer] || h.layer || '')}</span><span><span class="nm">${esc(h.name || '')}</span>${h.at ? `<span class="at">${esc(h.at)}</span>` : ''}</span>${h.via ? `<span class="via">${esc(h.via)}</span>` : '<span></span>'}</div>`).join('')}
@@ -1029,6 +1039,7 @@ function handle(e) {
 async function checkRunAlive() {
   if (!S.start || S.done) return;
   let i; try { i = await (await fetch('/info')).json(); } catch { return; }
+  applyRunTabs(i);
   if (i.runState?.[RUN] !== 'stopped' || S.done) return;
   S.done = true; S.end = S.lastEventAt || Date.now();
   $('dot').className = 'live-dot';

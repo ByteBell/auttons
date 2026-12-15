@@ -63,12 +63,15 @@ export const DATA_RULES = `Rules:
 - Read the CURRENT schema from the production code: the newest migration state (a LATEST/schema file, or every migration in order), ORM models or schema definitions. Not from tests or fixtures. When engines differ (sqlite/postgres/mysql), describe the one the local dev setup uses.
 - Every table and every column carries "evidence": the exact file:line you read that defines it. testthrough opens that line and checks the name is there, so it must be exact. Do not list a table or column you did not see in the code.
 - "seed" makes realistic dummy data THROUGH THE APP'S OWN API, so the production code validates every row: create the test account first (it signs in to the UI later), then a handful of rows for each main table a user can create (5-10 total per table is enough), using the real request shapes from the handlers and their request types.
+- Send each request exactly as the HTTP layer reads it. For gRPC-gateway / google.api.http routes: body: "*" means the JSON body is the whole request message; body: "<field>" means the JSON body is ONLY that field's message (not wrapped in {"<field>": ...}), and the other request fields (ids such as memoId, spaceId) go in the query string of "path". Use the JSON names the gateway emits (lowerCamelCase unless the code sets proto names).
 - Use {{password}} wherever the test account's password goes; testthrough fills in a fresh one. Capture tokens/cookies a later step needs and use them as {{name}}.
 - Paths only, no host: testthrough sends them to the local "server" (it knows the port). Never a production URL. No deletes, no admin actions beyond creating the first account.
 - Do not run anything and do not open the database: only read code.`;
 
-export function buildDataPrompt({ servers = [] } = {}) {
+export function buildDataPrompt({ servers = [], plumbline, graphOnly } = {}) {
   return `Read this repository's code and describe its database for local development: which database the app uses and where, its full current schema, and a plan to fill it with realistic dummy data through the app's own API. Read the code; do not run anything.
+
+${codeSource({ plumbline, graphOnly, what: 'the database, its migrations / schema / models, and the API handlers and request types the dummy data goes through' })}
 
 Servers found in the code earlier (use these ids for "server"):
 ${servers.map((s) => `- ${s.id}: ${s.name} [${s.kind}]${s.url ? ` ${s.url}` : ''}${s.cwd ? ` (runs in ${s.cwd})` : ''}`).join('\n') || '- (none found yet)'}
@@ -112,8 +115,19 @@ export const SERVERS_RULES = `Rules for "servers":
 - "evidence" lists the file:line references you actually read for each server.
 - A database the backend creates itself (embedded SQLite) is not a separate server: say so in the backend's notes instead.`;
 
-export function buildServersPrompt() {
+/** Where a read-only session gets the code: the ByteBell (Plumbline) graph when it is set up, else the repository on disk. */
+export function codeSource({ plumbline, graphOnly, what }) {
+  if (!plumbline) return `Read the code of this repository on disk (Read, Glob, Grep) to find ${what}.`;
+  const pick = `roll_call once and pick the knowledge whose repo matches this repository${plumbline.repo ? ` (named "${plumbline.repo}")` : ''}; use its newest commit on every call`;
+  return graphOnly
+    ? `Find ${what} only through the ByteBell code graph (tools mcp__plumbline__*); you have no local file tools. ${pick}. Use stakeout and case_file to locate files, and the_receipts for the exact lines you cite.`
+    : `This repository is indexed in the ByteBell code graph (tools mcp__plumbline__*). Use it first to find ${what}: ${pick}; stakeout and case_file to locate the files, the_receipts for exact lines. Graph results are leads: confirm every file:line you cite with a local Read (local files win when they differ), and use Read/Grep for anything the graph misses.`;
+}
+
+export function buildServersPrompt({ plumbline, graphOnly } = {}) {
   return `Find every server this repository's web app needs running locally so its UI works end to end, and how to start each one. Read the code; do not run anything.
+
+${codeSource({ plumbline, graphOnly, what: 'the servers, their start commands and ports' })}
 
 ${SERVERS_RULES}
 
@@ -238,9 +252,9 @@ function compactTrace(el) {
 export function buildTestPrompt({ url, app, flows, elements, credentials, allowDestructive, plumbline, graphOnly, notes, batch }) {
   const creds = credentials?.email
     ? `Test account: "${credentials.email}" / "${credentials.password ?? ''}". Sign in with it whenever a flow needs a signed-in user.`
-    : `No test account was given. If a flow needs a signed-in user, sign up with a throwaway address such as testthrough+${batch}-<random>@example.com and a strong password, then sign in. If sign-up is impossible, mark those flows "blocked".`;
+    : `No test account was given. If a flow needs a signed-in user, sign up with a throwaway address such as testthrough+s${batch}-<random>@example.com and a strong password, then sign in. If sign-up is impossible, mark those flows "blocked".`;
 
-  return `The app is running at ${url}. Test the flows below in the browser. You are batch ${batch}; other batches test other flows, so stay on yours.
+  return `The app is running at ${url}. Test the flows below in the browser. You are test session ${batch}; other sessions test other flows, so stay on yours. Make test data look like a real user's ("Weekly groceries", "Q3 planning notes"), with a short random word where a name must be unique; never put session numbers or words like "batch" or "test session" in it.
 
 App: ${JSON.stringify(app || {})}
 

@@ -74,7 +74,10 @@ export function checkAgainstCode(repoDir, schema) {
 export function databaseFile(repoDir, db) {
   if (!db || db.engine !== 'sqlite' || !db.path) return null;
   const p = String(db.path).replace(/^~(?=\/|$)/, homedir());
-  return resolve(repoDir, db.cwd || '.', p);
+  // The session sometimes gives "cwd" from a parent folder (examples/memos inside examples/memos):
+  // use the first place the file really is, else the stated one.
+  const tries = [resolve(repoDir, db.cwd || '.', p), resolve(repoDir, p)];
+  return tries.find((f) => existsSync(f)) || tries[0];
 }
 
 const cell = (col, v) => {

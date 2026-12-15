@@ -620,11 +620,12 @@ async function serversCommand(o) {
   const outDir = join(cwd, '.testthrough');
   mkdirSync(outDir, { recursive: true });
   ignoreOutputDir(cwd);
-  log('Reading the code to find the servers this app needs (read-only, nothing is started)...');
-  const mcp = writeMcpConfig(join(outDir, 'mcp-servers.json'), {});
+  const { plumbline, graphOnly } = await codeGraph(o, cfg);
+  log(`Reading the code ${plumbline ? `through the ByteBell graph (${plumbline.url})` : 'of this repository'} to find the servers this app needs (read-only, nothing is started)...`);
+  const mcp = writeMcpConfig(join(outDir, 'mcp-servers.json'), { plumbline });
   const res = await runClaude({
-    cwd, log, prompt: buildServersPrompt(), session: 'servers',
-    args: claudeArgs({ mcpConfig: mcp, system: MAP_SYSTEM, model: opt0(o.model, 'sonnet'), maxBudgetUsd: Number(o['max-budget']) || 1.5 }),
+    cwd, log, prompt: buildServersPrompt({ plumbline, graphOnly }), session: 'servers',
+    args: claudeArgs({ mcpConfig: mcp, system: MAP_SYSTEM, plumbline, graphOnly, model: opt0(o.model, 'sonnet'), maxBudgetUsd: Number(o['max-budget']) || 1.5 }),
     transcriptFile: join(outDir, 'transcript-servers.jsonl'),
   }).catch((e) => die(e.message));
   const found = parseServers(res.text);
@@ -646,11 +647,12 @@ async function dataCommand(o) {
 
   if (!o.check && !o.seed) {
     claudeInstalled() || die('Claude Code is not installed.');
-    log('Reading the code for the database, its schema and a dummy-data plan (read-only, nothing is run)...');
-    const mcp = writeMcpConfig(join(outDir, 'mcp-data.json'), {});
+    const { plumbline, graphOnly } = await codeGraph(o, cfg);
+    log(`Reading the code ${plumbline ? `through the ByteBell graph (${plumbline.url})` : 'of this repository'} for the database, its schema and a dummy-data plan (read-only, nothing is run)...`);
+    const mcp = writeMcpConfig(join(outDir, 'mcp-data.json'), { plumbline });
     const res = await runClaude({
-      cwd, log, prompt: buildDataPrompt({ servers }), session: 'data',
-      args: claudeArgs({ mcpConfig: mcp, system: MAP_SYSTEM, model: opt0(o.model, 'sonnet'), maxBudgetUsd: Number(o['max-budget']) || 2 }),
+      cwd, log, prompt: buildDataPrompt({ servers, plumbline, graphOnly }), session: 'data',
+      args: claudeArgs({ mcpConfig: mcp, system: MAP_SYSTEM, plumbline, graphOnly, model: opt0(o.model, 'sonnet'), maxBudgetUsd: Number(o['max-budget']) || 2 }),
       transcriptFile: join(outDir, 'transcript-data.jsonl'),
     }).catch((e) => die(e.message));
     const found = parseData(res.text);
@@ -685,6 +687,14 @@ async function dataCommand(o) {
     for (const c of t.columns) log(`    ${c.code.ok ? '✓' : '✗'} ${c.name}  ${c.type || ''}${c.primaryKey ? ' PK' : ''}${c.references ? ` → ${c.references}` : ''}${c.nullable === false ? ' NOT NULL' : ''}${c.code.ok ? '' : `  ← ${c.code.why}`}`);
   }
   log('\nRows: testthrough dashboard, Data view.');
+}
+/** The ByteBell graph for a read-only session, when PLUMBLINE_* (or the config) sets it up; checked before any spend. */
+async function codeGraph(o, cfg) {
+  const plumbline = plumblineConfig(cfg);
+  const graphOnly = !!o['graph-only'];
+  if (graphOnly && !plumbline) die('--graph-only needs the ByteBell graph: set PLUMBLINE_MCP_URL and PLUMBLINE_TOKEN.');
+  if (plumbline) { const problem = await checkPlumbline(plumbline); if (problem) die(problem); }
+  return { plumbline, graphOnly };
 }
 const opt0 = (v, d) => (v === undefined || v === null || v === '' ? d : v);
 
