@@ -148,7 +148,43 @@
   .delta.good { color: var(--pass); } .delta.bad { color: var(--fail); }
   .cmp ul { margin: 0; padding-left: 18px; text-align: left; font-size: 12.5px; }
   .cmp .head { padding: 14px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } section { min-height: 300px; } }
+  /* Traces: the main view. Every element, its path through the code, and what happened in the browser. */
+  #traces { display: none; flex: 1; min-height: 0; padding: 12px; gap: 12px; grid-template-columns: 330px minmax(0, 1fr) 360px; }
+  body.view-traces #traces { display: grid; }
+  body.view-traces main, body.view-traces footer { display: none; }
+  body.comparing #traces, body.comparing #views { display: none !important; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .filters input { flex: 1 1 100%; font: inherit; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  .filters .runs { flex-wrap: wrap; }
+  .filters .runs button { padding: 4px 8px; white-space: nowrap; }
+  .filters .runs button span { color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .elgroup { padding: 10px 14px 2px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .elrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; min-height: 40px; padding: 5px 14px 5px 11px; border: 0; border-left: 3px solid transparent; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+  .elrow:hover { background: var(--soft); }
+  .elrow.on { background: var(--soft); border-left-color: var(--accent); }
+  .elrow .lb { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .elrow .ei { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chain-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .chain-head h2 { margin: 0; font-size: 18px; }
+  .chain-head .where { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .exp { margin: 0; padding: 8px 18px; color: var(--muted); font-size: 12.5px; border-bottom: 1px solid var(--line); }
+  .hop { display: grid; grid-template-columns: 16px 92px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 9px 18px; border-bottom: 1px solid var(--line); }
+  .hop .d { width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; border: 2px solid var(--accent); background: var(--panel); }
+  .hop.end .d { background: var(--accent); }
+  .hop.sus .d { border-color: var(--fail); background: var(--fail); }
+  .hop .ly { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); padding-top: 2px; }
+  .hop .nm { display: block; font-size: 13.5px; }
+  .hop.sus .nm::after { content: ' · likely cause'; color: var(--fail); font-size: 12px; }
+  .hop .at { display: block; font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-all; }
+  .hop .via { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--soft); color: var(--accent); white-space: nowrap; }
+  .result { margin: 12px 18px 18px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .result.fail { border-color: var(--fail); } .result.pass { border-color: var(--pass); }
+  .result h3 { margin: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+  .result code { font-family: var(--mono); font-size: 11.5px; color: var(--muted); word-break: break-all; }
+  .muted { color: var(--muted); }
+  .trace-link { margin-left: auto; font-size: 12px; white-space: nowrap; flex: none; }
+  .issue.sel { background: var(--soft); }
+  @media (max-width: 1100px) { main, #traces { grid-template-columns: 1fr; } section { min-height: 300px; } }
 </style>
 </head>
 <body>
@@ -161,6 +197,7 @@
     <a id="appurl" target="_blank" rel="noopener"></a>
   </div>
   <div class="runs" id="runs"><button data-r="local" class="on">Local search</button><button data-r="graph">ByteBell graph</button><button data-r="compare">Compare both</button></div>
+  <div class="runs" id="views" aria-label="View"><button data-v="traces" class="on">Traces</button><button data-v="live">Live activity</button></div>
   <div class="spacer"></div>
   <div class="steps" id="steps">
     <span class="step" data-p="map">1 Map</span>
@@ -195,6 +232,24 @@
     <div class="row"><button type="button" class="btn ghost" id="g-cancel">Cancel</button><button type="submit" class="btn" id="g-go">Check token and start</button></div>
   </form>
 </dialog>
+
+<div id="traces">
+  <section>
+    <h2>Elements <span class="spacer"></span><span id="el-count"></span></h2>
+    <div class="filters">
+      <input id="el-q" type="search" placeholder="Filter by label, id or file" aria-label="Filter elements" />
+      <div class="runs" id="el-f"><button data-f="all" class="on">All<span></span></button><button data-f="fail">Failing<span></span></button><button data-f="pass">Passed<span></span></button><button data-f="untested">Not tested<span></span></button></div>
+      <button class="btn ghost" id="el-trace" style="flex: 1 1 100%; font-size: 12.5px; padding: 5px 10px">Trace these</button>
+      <div id="el-status" style="flex: 1 1 100%; font-size: 12px"></div>
+    </div>
+    <div class="scroll" id="el-list"><div class="empty">Elements appear when the map is ready.</div></div>
+  </section>
+  <section><div class="scroll" id="chain"><div class="empty">Waiting for a run.</div></div></section>
+  <section>
+    <h2>Issues <span class="spacer"></span><span id="t-issuecount"></span></h2>
+    <div class="scroll" id="t-issues"><div class="empty">Issues appear as each browser session reports. Each one links to its trace.</div></div>
+  </section>
+</div>
 
 <main>
   <div class="col">
@@ -275,6 +330,10 @@ function reset() {
   for (const id of ['t-pages', 't-els', 't-flows']) $(id).textContent = '–';
   document.querySelectorAll('.step').forEach((s) => s.className = 'step');
   $('dot').className = 'live-dot';
+  $('t-issues').innerHTML = '<div class="empty">Issues appear as each browser session reports. Each one links to its trace.</div>';
+  $('t-issuecount').textContent = ''; $('issuecount').textContent = '';
+  SEL = null; PICKED = false;
+  renderTraces();
 }
 
 const KIND = { read: 'file reads', search: 'code searches', graph: 'graph queries', look: 'page snapshots', shot: 'screenshots', check: 'console/network', act: 'browser actions', other: 'other' };
@@ -379,7 +438,7 @@ function renderMap(m) {
   $('t-pages').textContent = m.pages.length;
   $('t-els').textContent = m.pages.reduce((n, p) => n + (p.elements || []).length, 0);
   $('t-flows').textContent = m.flows.length;
-  for (const p of m.pages) for (const e of p.elements || []) S.elements.set(e.id, e);
+  for (const p of m.pages) for (const e of p.elements || []) if (!S.elements.has(e.id)) S.elements.set(e.id, { ...e, page: p.route });
   const disc = $('disc');
   disc.innerHTML = '<ul class="list"><li style="color:var(--muted)">Pages found in the code:</li></ul>' + m.pages.map((p) => `
     <details class="page"><summary><span>${esc(p.route)}</span>${p.requiresAuth ? '<span title="needs sign-in">🔒</span>' : ''}<span class="c">${(p.elements || []).length}</span></summary>
@@ -388,6 +447,7 @@ function renderMap(m) {
   $('flows').innerHTML = '';
   for (const f of m.flows) { S.flows.set(f.id, { ...f, status: 'queued' }); }
   renderFlows();
+  if (!VIEW_CHOSEN) setView('traces');
 }
 
 function renderFlows() {
@@ -400,32 +460,188 @@ function renderFlows() {
     box.appendChild(d);
   }
   $('flowcount').textContent = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · ');
+  renderTraces();
 }
 
+/** Failures from trace runs, shown with the run's issues; each carries why and where. */
+function traceIssues() {
+  return Object.values(TR.results || {}).filter((r) => r.status === 'fail' && S.elements.has(r.element)).map((r) => {
+    const e = S.elements.get(r.element);
+    return { severity: r.severity || 'major', type: 'trace', title: `${e.label || r.element}: ${r.happened || 'failed'}`, element: r.element, page: e.page,
+      actual: r.happened, why: r.why, where: r.where, evidence: r.evidence, fromTrace: true };
+  });
+}
 function addIssues(list) {
-  if (!S.issues.length) $('issues').innerHTML = '';
   const order = { critical: 0, major: 1, minor: 2 };
   S.issues.push(...list);
   S.issues.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
-  $('issues').innerHTML = S.issues.map((i) => `
-    <details class="issue"><summary><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span></summary>
+  const all = [...traceIssues(), ...S.issues.filter((i) => !(TR.results?.[issueElement(i)]))].sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
+  const html = all.map((i) => { const el = issueElement(i); return `
+    <details class="issue${el && el === SEL ? ' sel' : ''}"><summary><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span>${el ? `<a href="#" class="trace-link" data-trace="${esc(el)}">Trace →</a>` : '<span class="trace-link muted" title="The report did not name an element of the map">no element</span>'}</summary>
     <div class="body">
       <div><b>${esc(i.type)}</b> · ${esc(i.page || '')} ${i.flow ? '· ' + esc(i.flow) : ''}</div>
       ${(i.stepsToReproduce || []).length ? `<ol>${i.stepsToReproduce.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
-      <div><b>Expected</b> ${esc(i.expected)}</div><div><b>Actual</b> ${esc(i.actual)}</div>
+      ${i.fromTrace ? '<div><b>Found by an element trace</b></div>' : `<div><b>Expected</b> ${esc(i.expected)}</div>`}<div><b>Actual</b> ${esc(i.actual)}</div>
+      ${i.why ? `<div><b>Why</b> ${esc(i.why)}</div>` : ''}
+      ${i.where?.at ? `<div><b>Where</b> <code>${esc(i.where.at)}</code> ${esc(i.where.layer || '')}</div>` : ''}
       ${i.evidence ? `<div><b>Evidence</b> <code>${esc(i.evidence)}</code></div>` : ''}
       ${i.frontendSource ? `<div><b>Frontend</b> <code>${esc(i.frontendSource)}</code></div>` : ''}
       ${i.backendSource ? `<div><b>Backend</b> <code>${esc(i.backendSource)}</code></div>` : ''}
-    </div></details>`).join('');
-  const c = (s) => S.issues.filter((i) => i.severity === s).length;
-  $('issuecount').textContent = `${c('critical')} / ${c('major')} / ${c('minor')}`;
+    </div></details>`; }).join('');
+  const empty = '<div class="empty">No issues reported.</div>';
+  $('issues').innerHTML = html || empty; $('t-issues').innerHTML = html || empty;
+  const c = (s) => all.filter((i) => i.severity === s).length;
+  $('issuecount').textContent = $('t-issuecount').textContent = `${c('critical')} / ${c('major')} / ${c('minor')}`;
+  renderTraces();
 }
+
+// ---------------------------------------------------------------- trace runs (testthrough trace)
+var TR = { results: {}, pending: [], running: false }, trSig = '';
+async function pollTrace() {
+  if (document.body.classList.contains('comparing')) return;
+  let t; try { t = await (await fetch(`/api/trace?run=${RUN}`)).json(); } catch { return; }
+  const sig = JSON.stringify([t.results, t.pending, t.running, t.activity]);
+  if (sig === trSig) return;
+  trSig = sig; TR = t;
+  addIssues([]);   // re-renders issues with trace failures, then the Traces view
+}
+setInterval(pollTrace, 2500);
+async function startTrace(ids) {
+  if (!ids.length) return;
+  const est = Math.max(2, ids.length * 0.5);
+  if (!confirm(`Test ${ids.length} element${ids.length > 1 ? 's' : ''} one at a time in a headless browser and find why and where each failure breaks?\n\nUses your Claude Code, up to $${est.toFixed(2)}.`)) return;
+  try {
+    const r = await fetch('/api/trace-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE }, body: JSON.stringify({ ids }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not start');
+    TR.running = true; TR.pending = ids; renderTraces();
+  } catch (err) { alert(err.message); }
+}
+
+// ---------------------------------------------------------------- traces view
+var VIEW = 'traces', VIEW_CHOSEN = false, SEL = null, PICKED = false, FILTER = 'all', SHOWN = [];
+const LAYER = { ui: 'UI', handler: 'Handler', hook: 'Data hook', client: 'API client', wire: 'Wire', server: 'Server', store: 'Store' };
+const ST_LABEL = { fail: 'fail', pass: 'pass', running: 'testing', untested: 'not tested' };
+const fileOf = (ref) => String(ref || '').replace(/^.*@\s*/, '').replace(/:\d+(-\d+)?$/, '').trim();
+
+/** The map element an issue is about: its "element" id, else the element on that page whose file the issue blames. */
+function issueElement(i) {
+  if (i.element && S.elements.has(i.element)) return i.element;
+  const f = fileOf(i.frontendSource);
+  if (!f) return null;
+  for (const [id, e] of S.elements) if ((!i.page || e.page === i.page) && (fileOf(e.source) === f || fileOf(e.handler) === f)) return id;
+  return null;
+}
+function elStatus(id) {
+  if (TR.running && TR.pending.includes(id)) return 'running';
+  const tr = TR.results?.[id];   // a trace is newer than the run
+  if (tr && (tr.status === 'fail' || tr.status === 'pass')) return tr.status;
+  if (S.issues.some((i) => issueElement(i) === id)) return 'fail';
+  for (const f of S.flows.values()) if (f.status === 'running' && (f.elements || []).includes(id)) return 'running';
+  return S.exercised.has(id) ? 'pass' : 'untested';
+}
+/** The element's trace, or one built from the handler and API fields when the map predates traces. */
+function hopsFor(e) {
+  if (Array.isArray(e.trace) && e.trace.length) return e.trace;
+  const h = [{ layer: 'ui', name: e.label || e.id, at: e.source }];
+  if (e.handler) { const [n, at] = String(e.handler).split(/\s*@\s*/); h.push({ layer: 'handler', name: at ? n : 'handler', at: at || n }); }
+  for (const a of e.api || []) {
+    h.push({ layer: 'wire', name: `${a.method || ''} ${a.path || ''}`.trim() });
+    if (a.backend) h.push({ layer: 'server', name: `serves ${a.path || 'the call'}`, at: a.backend });
+  }
+  return h;
+}
+function setView(v, chosen) {
+  VIEW = v; if (chosen) VIEW_CHOSEN = true;
+  document.body.classList.toggle('view-traces', v === 'traces');
+  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  renderTraces();
+}
+function renderTraces() {
+  if (!S || VIEW !== 'traces') return;
+  const els = [...S.elements.values()];
+  if (!els.length) {
+    $('el-list').innerHTML = '<div class="empty">Elements appear when the map is ready.</div>';
+    $('el-count').textContent = '';
+    $('chain').innerHTML = `<div class="empty">${S.start ? `Mapping the code: ${S.reads.size} files read, ${S.searches} searches, ${S.graph} graph queries so far.` : 'Waiting for a run.'}
+      When the map is ready, pick any element to see its path from the button to the database, and what happened when it was clicked.
+      <a href="#" data-view="live">Watch the live activity</a></div>`;
+    return;
+  }
+  const st = new Map(els.map((e) => [e.id, elStatus(e.id)]));
+  const counts = { all: els.length, fail: 0, pass: 0, untested: 0 };
+  for (const s of st.values()) counts[s === 'running' ? 'untested' : s]++;
+  document.querySelectorAll('#el-f button').forEach((b) => { b.classList.toggle('on', b.dataset.f === FILTER); b.querySelector('span').textContent = counts[b.dataset.f]; });
+  const q = $('el-q').value.trim().toLowerCase();
+  const inFilter = (id) => FILTER === 'all' || st.get(id) === FILTER || (FILTER === 'untested' && st.get(id) === 'running');
+  const shown = els.filter((e) => inFilter(e.id) && (!q || [e.id, e.label, e.source, e.handler, ...(e.trace || []).map((h) => h.at)].join(' ').toLowerCase().includes(q)));
+  if (!PICKED || !S.elements.has(SEL)) SEL = (els.find((e) => st.get(e.id) === 'fail') || els.find((e) => e.trace?.length) || els[0]).id;
+  const pages = new Map();
+  for (const e of shown) { if (!pages.has(e.page)) pages.set(e.page, []); pages.get(e.page).push(e); }
+  const list = $('el-list'), top = list.scrollTop;
+  list.innerHTML = [...pages].map(([route, items]) => `<div class="elgroup">${esc(route)}</div>` + items.map((e) => {
+    const s = st.get(e.id);
+    return `<button class="elrow${e.id === SEL ? ' on' : ''}" data-el="${esc(e.id)}"><span><span class="lb">${esc(e.label || e.id)}</span><span class="ei">${esc(e.id)}</span></span><span class="st ${s}">${ST_LABEL[s]}</span></button>`;
+  }).join('')).join('') || '<div class="empty">No element matches.</div>';
+  list.scrollTop = top;
+  $('el-count').textContent = shown.length === els.length ? `${els.length}` : `${shown.length} of ${els.length}`;
+  SHOWN = shown.map((e) => e.id);
+  const busy = TR.running || (S.start && !S.done);
+  $('el-trace').disabled = busy || !shown.length || shown.length > 50;
+  $('el-trace').textContent = shown.length > 50 ? 'Filter to 50 or fewer to trace' : `Trace these ${shown.length}`;
+  $('el-status').innerHTML = TR.running
+    ? `<span class="st running">tracing</span> ${TR.pending.length} element(s) in this session · $${(TR.costUsd || 0).toFixed(2)}${TR.activity ? ` · <span class="muted">${esc(TR.activity)}</span>` : ''}`
+    : Object.keys(TR.results || {}).length ? `<span class="muted">${Object.keys(TR.results).length} element(s) traced so far. <a href="/trace-report.md?run=${RUN}" target="_blank">Last trace report</a></span>` : '';
+  renderChain(S.elements.get(SEL), st.get(SEL));
+}
+function renderChain(e, s) {
+  const hops = hopsFor(e);
+  const iss = S.issues.filter((i) => issueElement(i) === e.id);
+  const tr = TR.results?.[e.id];
+  const trFail = tr && tr.status === 'fail';
+  const blamed = new Set(trFail ? [fileOf(tr.where?.at)] : iss.flatMap((i) => [fileOf(i.backendSource), fileOf(i.frontendSource)]).filter(Boolean));
+  let sus = -1;
+  hops.forEach((h, n) => { if (h.at && blamed.has(fileOf(h.at))) sus = n; });
+  if (trFail && tr.where?.at) { const exact = hops.findIndex((h) => h.at === tr.where.at); if (exact >= 0) sus = exact; }
+  const traceBlock = tr ? `<div class="result ${tr.status === 'fail' ? 'fail' : tr.status === 'pass' ? 'pass' : ''}"><h3>Element trace · ${esc(tr.status)}${tr.testedAt ? ` · ${esc(new Date(tr.testedAt).toLocaleString())}` : ''}</h3>
+      ${tr.happened ? `<div><b>What happened</b> ${esc(tr.happened)}</div>` : ''}
+      ${trFail ? `<div><b>Why</b> ${esc(tr.why || 'not found')}</div><div><b>Where</b> ${tr.where?.at ? `<code>${esc(tr.where.at)}</code> <span class="muted">${esc(LAYER[tr.where.layer] || tr.where.layer || '')}</span>` : 'not found'}</div>` : ''}
+      ${tr.evidence ? `<code>${esc(tr.evidence)}</code>` : ''}</div>` : '';
+  const busy = TR.running || (S.start && !S.done);
+  const flows = [...S.flows.values()].filter((f) => (f.elements || []).includes(e.id));
+  const result = iss.length
+    ? iss.map((i) => `<div><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span> <b>${esc(i.title)}</b>${i.actual ? `<div>${esc(i.actual)}</div>` : ''}${i.evidence ? `<code>${esc(i.evidence)}</code>` : ''}${i.backendSource || i.frontendSource ? `<div class="muted">Likely cause: <code>${esc(i.backendSource || i.frontendSource)}</code></div>` : ''}</div>`).join('')
+    : flows.length
+      ? flows.map((f) => `<div><span class="st ${esc(String(f.status).replace(' ', '-'))}">${esc(f.status)}</span> ${esc(f.id)} · ${esc(f.name)}${f.notes ? ` <span class="muted">· ${esc(f.notes)}</span>` : ''}</div>`).join('')
+      : '<div class="muted">Not in any flow.</div>';
+  $('chain').innerHTML = `
+    <div class="chain-head"><h2>${esc(e.label || e.id)}</h2><span class="where">${esc(e.page)} · ${esc(e.id)}</span><span class="spacer"></span><span class="st ${s}">${ST_LABEL[s]}</span>
+      <button class="btn ghost" data-trace-run="${esc(e.id)}" ${busy ? 'disabled title="Wait for the current run or trace to finish"' : ''}>${tr ? 'Test again' : 'Test this element'}</button></div>
+    ${e.expected ? `<p class="exp">Expected: ${esc(e.expected)}</p>` : ''}
+    ${hops.map((h, n) => `<div class="hop${n === 0 || n === hops.length - 1 ? ' end' : ''}${n === sus ? ' sus' : ''}"><span class="d"></span><span class="ly">${esc(LAYER[h.layer] || h.layer || '')}</span><span><span class="nm">${esc(h.name || '')}</span>${h.at ? `<span class="at">${esc(h.at)}</span>` : ''}</span>${h.via ? `<span class="via">${esc(h.via)}</span>` : '<span></span>'}</div>`).join('')}
+    ${e.trace?.length ? '' : '<p class="note">Built from the map\'s handler and API fields. Maps made from now on record each hop down to storage, with the tool that found it.</p>'}
+    ${traceBlock}
+    <div class="result ${tr ? '' : s}"><h3>${tr ? 'In the full run' : 'In the browser'}</h3>${result}</div>`;
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-trace], [data-trace-run], [data-view], .elrow, #el-f button, #views button, #el-trace');
+  if (!t) return;
+  if (t.id === 'el-trace') { startTrace(SHOWN.slice(0, 50)); return; }
+  if (t.dataset.traceRun) { startTrace([t.dataset.traceRun]); return; }
+  if (t.dataset.trace) { ev.preventDefault(); ev.stopPropagation(); SEL = t.dataset.trace; PICKED = true; FILTER = 'all'; $('el-q').value = ''; setView('traces', true); document.querySelector('.elrow.on')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (t.dataset.view) { ev.preventDefault(); setView(t.dataset.view, true); return; }
+  if (t.dataset.v) { setView(t.dataset.v, true); return; }
+  if (t.dataset.f) { FILTER = t.dataset.f; renderTraces(); return; }
+  if (t.dataset.el) { SEL = t.dataset.el; PICKED = true; renderTraces(); addIssues([]); }
+});
+$('el-q').addEventListener('input', renderTraces);
 
 function markExercised(ids) {
   for (const id of ids || []) {
     S.exercised.add(id);
     document.querySelectorAll(`.chip[data-el="${CSS.escape(id)}"]`).forEach((c) => c.classList.add('hit'));
   }
+  renderTraces();
 }
 
 function setCost(total, budget) {
@@ -459,6 +675,7 @@ function handle(e) {
       if (e.cat === 'read' && e.path) fileSeen(e.path);
       if (e.cat === 'search') $('t-search').textContent = ++S.searches;
       if (e.cat === 'graph') $('t-graph').textContent = ++S.graph;
+      if (!S.elements.size) renderTraces();
       feed(e.t, e.session, '', ICONS[e.cat] || ICONS.other, e.label, e.detail);
       break;
     }
@@ -488,7 +705,7 @@ function handle(e) {
       $('dot').className = 'live-dot';
       const r = e.report;
       // The merged report is the source of truth: replace per-batch issues with the de-duplicated list.
-      S.issues = []; $('issues').innerHTML = ''; addIssues(r.issues || []);
+      S.issues = []; addIssues(r.issues || []);
       for (const f of r.flows || []) { const x = S.flows.get(f.id); if (x) Object.assign(x, { status: f.status, notes: f.notes }); }
       renderFlows();
       const n = (s) => (r.flows || []).filter((f) => f.status === s).length;
@@ -597,6 +814,7 @@ async function renderCompare() {
       <tr><td></td><td><ul>${L.issueTitles.map((t) => `<li>${esc(t)}</li>`).join('') || '–'}</ul></td><td><ul>${G.issueTitles.map((t) => `<li>${esc(t)}</li>`).join('') || '–'}</ul></td><td></td></tr>
     </table>`;
 }
+setView('traces');
 connect('local');
 </script>
 </body>

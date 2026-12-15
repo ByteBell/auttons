@@ -7,7 +7,7 @@ import { saveKey, loadKey, loadProjectConfig, API_URL } from '../src/config.js';
 import * as api from '../src/api.js';
 import { detectStartCommand, startDevServer, isUp } from '../src/devserver.js';
 import { claudeInstalled, writeMcpConfig, claudeArgs, runClaude, describeTool, contextKind } from '../src/claude.js';
-import { MAP_SYSTEM, TEST_SYSTEM, buildMapPrompt, buildTestPrompt, parseFlowMap, parseBatchReport } from '../src/prompt.js';
+import { MAP_SYSTEM, TEST_SYSTEM, buildMapPrompt, buildTestPrompt, buildTracePrompt, parseFlowMap, parseBatchReport, parseTraceReport } from '../src/prompt.js';
 import { normalizeMap, batchFlows, mergeReports } from '../src/flows.js';
 import { countFiles, LARGE_REPO_FILES } from '../src/repo.js';
 import { plumblineConfig, checkPlumbline } from '../src/plumbline.js';
@@ -32,6 +32,9 @@ Usage:
   testthrough rotate-key        Replace your API key with a new one
   testthrough map               Only build the flow map (.testthrough/flowmap.json)
   testthrough run [options]     Map the app, then test every flow
+  testthrough trace [names...]  Test elements one at a time by name (e.g. "Save" "Sign in"),
+                                and say why and where each failure breaks in the code.
+                                No names: every button. Uses the saved map.
   testthrough dashboard         Open the live dashboard for this repository's runs
   testthrough tokens            Token breakdown of the last run, from its transcripts
 
@@ -53,6 +56,9 @@ Options:
   --fail-on <level>    Exit 1 on an issue at this level or worse:
                        critical (default), major, minor or never
   --graph-only         Explore the code only through the Plumbline graph: no Read/Grep/Glob
+  --ids <ids>          trace: these element ids, e.g. editor.save,auth.signin
+  --all                trace: every element, not only buttons
+  --failed             trace: only elements that failed last time
   --out <name>         Write this run to .testthrough/<name>/ (e.g. graph), to keep runs side by side
   --port <n>           Dashboard port (default 4800)
   --no-dashboard       Do not start the live dashboard
@@ -81,6 +87,7 @@ async function main() {
       port: { type: 'string' }, 'no-dashboard': { type: 'boolean' },
       only: { type: 'string' }, retry: { type: 'boolean' },
       out: { type: 'string' }, 'graph-only': { type: 'boolean' },
+      ids: { type: 'string' }, all: { type: 'boolean' }, failed: { type: 'boolean' },
       'dry-run': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
@@ -110,7 +117,7 @@ async function main() {
     return;   // the server keeps the process alive
   }
   if (cmd === 'tokens') return tokensCommand();
-  if (cmd !== 'run' && cmd !== 'map') die(`Unknown command "${cmd}". Run testthrough --help`);
+  if (cmd !== 'run' && cmd !== 'map' && cmd !== 'trace') die(`Unknown command "${cmd}". Run testthrough --help`);
 
   // ---------------------------------------------------------------- setup
   const cwd = process.cwd();
@@ -128,7 +135,7 @@ async function main() {
   const opt = (k, ck = k) => o[k] ?? cfg[ck];
   const budget = Number(opt('max-budget', 'maxBudget')) || null;
   const batchSize = Number(opt('batch-size', 'batchSize')) || (plumbline ? 4 : 5);
-  const reuseMap = o['reuse-map'] || o.retry || !!o.only;
+  const reuseMap = o['reuse-map'] || o.retry || !!o.only || cmd === 'trace';
   const parallel = Math.max(1, Number(opt('parallel')) || 1);
   const model = opt('model');
   const credentials = {
@@ -166,9 +173,10 @@ async function main() {
     start: opt('start') || null, url: opt('url') || null, parallel, budget, batchSize: o['batch-size'] || null,
     model: model || null, focus: opt('focus') || null, browser: opt('browser') || null, credentials,
   }, null, 2), { mode: 0o600 });
-  events = createEventLog(join(outDir, 'events.jsonl'));
+  // A trace run keeps its own event log, so the main run's view (map, flows, issues) stays as it was.
+  events = createEventLog(join(outDir, cmd === 'trace' ? 'trace-events.jsonl' : 'events.jsonl'));
   let dashboard = null;
-  if (!o['no-dashboard']) {
+  if (!o['no-dashboard'] && cmd !== 'trace') {
     dashboard = await startDashboard({ outDir, port: Number(o.port) || 4800 }).catch(() => null);
     if (dashboard) { log(`\nLive dashboard: ${dashboard.url}\n`); openBrowser(dashboard.url); }
   }
@@ -232,6 +240,15 @@ async function main() {
 
   const { runId } = await api.startRun(key, repoName(cwd)).catch((e) => { cleanup(); die(e.message); });
 
+  if (cmd === 'trace') {
+    return traceElements({
+      o, names: positionals.slice(1), cwd, outDir, map, elements, url, cleanup, key, runId, mode,
+      credentials, plumbline, graphOnly, model, opt, allowDeletes, notes: cfg.notes,
+      batchSize: Number(opt('batch-size', 'batchSize')) || 6, parallel, budget, remaining, addSpend, spend, sessionResults,
+      reserve: (d) => { reserved += d; },
+    });
+  }
+
   // ---------------------------------------------------------------- test, in batches
   // Which flows to test: all, --only, or --retry (keeping the last report's other results).
   const carried = [];
@@ -252,6 +269,8 @@ async function main() {
       elementsMissing: prev.coverage?.missingOnPage || [],
     });
     map.flows = map.flows.filter((f) => !doneIds.has(f.id));
+    // Show the kept results on the dashboard now, not only when the retry ends.
+    events.emit('batch.end', { batch: 'kept', ok: true, flows: done, issues: prev.issues || [], exercised: carried[0].elementsExercised });
     log(`Retrying ${map.flows.length} flows; keeping ${done.length} results from the last run.`);
     if (!map.flows.length) die('Every flow already passed or failed in the last run.');
   }
@@ -352,6 +371,152 @@ async function main() {
   const levels = { critical: ['critical'], major: ['critical', 'major'], minor: ['critical', 'major', 'minor'], never: [] };
   const failOn = levels[opt('fail-on', 'failOn')] || levels.critical;
   finish(dashboard, merged.issues.some((i) => failOn.includes(i.severity)) ? 1 : 0);
+}
+
+/**
+ * testthrough trace: tests the chosen elements one at a time and, for each
+ * failure, asks why and at which hop of the element's code trace it breaks.
+ * Results merge into trace-results.json, newest per element, so repeated
+ * traces build up one picture the dashboard shows on the Traces view.
+ */
+async function traceElements(c) {
+  const { o, names, cwd, outDir, map, elements, url, cleanup, key, runId, mode, budget, remaining, addSpend, spend, sessionResults } = c;
+  const resultsFile = join(outDir, 'trace-results.json');
+  const prev = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, 'utf8')) : { results: {} };
+
+  // Which elements: --ids, names, --failed, or every button (--all: every element).
+  let picked = [...elements.values()];
+  const lower = (s) => String(s || '').toLowerCase();
+  if (o.ids) {
+    const want = new Set(o.ids.split(',').map((s) => s.trim()));
+    picked = picked.filter((e) => want.has(e.id));
+  } else if (names.length) {
+    picked = picked.filter((e) => names.some((n) => lower(e.label).includes(lower(n)) || lower(e.id).includes(lower(n))));
+  } else if (!o.all) {
+    picked = picked.filter((e) => !e.kind || /button|upload|toggle|menu/.test(e.kind));
+  }
+  if (o.failed) {
+    const failed = new Set(Object.values(prev.results).filter((r) => r.status === 'fail').map((r) => r.element));
+    const report = existsSync(join(outDir, 'report.json')) ? JSON.parse(readFileSync(join(outDir, 'report.json'), 'utf8')) : null;
+    for (const i of report?.issues || []) if (i.element) failed.add(i.element);
+    picked = picked.filter((e) => failed.has(e.id));
+  }
+  if (!picked.length) { cleanup(); die(`No element of the map matches ${o.ids || names.map((n) => `"${n}"`).join(', ') || (o.failed ? '--failed' : 'a button')}. Element ids and labels are in ${join(outDir, 'flowmap.json')}.`); }
+
+  // Elements on the same page go to the same session, a few at a time.
+  const byPage = new Map();
+  for (const e of picked) { if (!byPage.has(e.page)) byPage.set(e.page, []); byPage.get(e.page).push(e); }
+  const batches = [];
+  for (const list of byPage.values()) for (let i = 0; i < list.length; i += c.batchSize) batches.push(list.slice(i, i + c.batchSize));
+
+  const COST_PER_ELEMENT = 0.12;   // rough
+  const left = remaining();
+  log(`\nTracing ${picked.length} element(s) in ${batches.length} session(s): about $${(picked.length * COST_PER_ELEMENT).toFixed(2)}${left !== null ? `; budget $${left.toFixed(2)}` : ''}.`);
+  events.emit('phase', { name: 'test', label: `Tracing ${picked.length} elements in ${batches.length} browser session(s)` });
+
+  const results = [];
+  let next = 0, elementsLeft = picked.length;
+  const worker = async () => {
+    while (next < batches.length) {
+      const i = next++;
+      const name = `t${i + 1}`;
+      const els = batches[i];
+      const ids = els.map((e) => e.id);
+      const notRun = (why) => results.push(...ids.map((id) => ({ element: id, status: 'not run', happened: why })));
+      const leftNow = remaining();
+      if (leftNow !== null && leftNow <= 0.25) { notRun('budget used up'); events.emit('trace.end', { batch: name, ok: false, results: [], message: 'skipped: budget used up' }); continue; }
+      const share = leftNow !== null ? Math.max(0, leftNow * (els.length / Math.max(elementsLeft, els.length))) : null;
+      elementsLeft -= els.length;
+      if (share) c.reserve(share);
+      const tag = batches.length > 1 ? `[${name}] ` : '';
+      log(`  ${tag}${els.map((e) => e.label || e.id).join(', ')}`);
+      events.emit('trace.start', { batch: name, elements: ids });
+      const mcp = writeMcpConfig(join(outDir, `mcp-trace-${i + 1}.json`), {
+        playwright: { headed: o.headed, browser: c.opt('browser'), artifactsDir: join(outDir, 'artifacts', name) }, plumbline: c.plumbline,
+      });
+      try {
+        const res = await runClaude({
+          cwd, log, prefix: tag, session: name, events,
+          args: claudeArgs({ mcpConfig: mcp, system: TEST_SYSTEM, browser: true, plumbline: c.plumbline, graphOnly: c.graphOnly, model: c.model, maxBudgetUsd: share }),
+          prompt: buildTracePrompt({ url, app: map.app, elements: els, credentials: c.credentials, plumbline: c.plumbline, graphOnly: c.graphOnly, allowDestructive: c.allowDeletes, notes: c.notes, batch: i + 1 }),
+          transcriptFile: join(outDir, `transcript-trace-${i + 1}.jsonl`),
+        });
+        if (share) c.reserve(-share);
+        addSpend(res);
+        const r = parseTraceReport(res.text);
+        const got = (r?.results || []).filter((x) => ids.includes(x.element));
+        const missing = ids.filter((id) => !got.some((x) => x.element === id));
+        results.push(...got);
+        if (missing.length) notRun(r ? 'not in the session report' : `session ended (${res.subtype}) without a report`);
+        events.emit('trace.end', { batch: name, ok: !!r, results: got, costUsd: res.costUsd });
+      } catch (e) {
+        if (c.reserve && share) c.reserve(-share);
+        notRun(e.message.split('\n')[0]);
+        events.emit('trace.end', { batch: name, ok: false, results: [], message: e.message.split('\n')[0] });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(c.parallel, batches.length) }, worker));
+  cleanup();
+
+  // Merge into trace-results.json: the newest result per element wins.
+  const t = new Date().toISOString();
+  for (const r of results) {
+    const e = elements.get(r.element);
+    prev.results[r.element] = { ...r, label: e?.label, page: e?.page, testedAt: t };
+  }
+  prev.updated = t;
+  writeFileSync(resultsFile, JSON.stringify(prev, null, 2));
+  const md = traceMarkdown(results, elements, url, spend.cost);
+  writeFileSync(join(outDir, 'trace-report.md'), md);
+  events.emit('trace.done', { results, costUsd: spend.cost });
+
+  // Terminal summary: each element, and for failures why and where.
+  const icon = { pass: '✓', fail: '✗', blocked: '–', 'not run': '·' };
+  log('');
+  for (const r of results) {
+    const e = elements.get(r.element);
+    log(`${icon[r.status] || '?'} ${e?.label || r.element}  (${e?.page || ''} · ${r.element})  ${r.status}`);
+    if (r.status === 'fail') {
+      log(`    what:  ${r.happened || ''}`);
+      log(`    why:   ${r.why || 'not found'}`);
+      log(`    where: ${r.where?.at ? `${r.where.layer || ''} ${r.where.at}`.trim() : 'not found'}`);
+    }
+  }
+  const n = (s) => results.filter((r) => r.status === s).length;
+  log(`\n${n('pass')} passed, ${n('fail')} failed, ${n('blocked')} blocked, ${n('not run')} not run. Cost $${spend.cost.toFixed(2)}.`);
+  log(`Report: ${join(outDir, 'trace-report.md')}\nOn the dashboard: testthrough dashboard, Traces view.`);
+  if (sessionResults.length) events.emit('tokens', { tokens: summarizeTokens(sessionResults) });
+
+  await api.finishRun(key, runId, {
+    status: 'finished', mode: `trace-${mode}`, flowsTested: results.length - n('not run'), issuesFound: n('fail'),
+    critical: results.filter((r) => r.status === 'fail' && r.severity === 'critical').length,
+    coverage: Math.round(((results.length - n('not run')) / results.length) * 100), costUsd: spend.cost,
+    summary: `trace: ${n('pass')} pass, ${n('fail')} fail`,
+  }).catch(() => {});
+  process.exit(n('fail') && budget !== 0 && o['fail-on'] !== 'never' ? 1 : 0);
+}
+
+/** trace-report.md: one row per element, then the why and where of each failure. */
+function traceMarkdown(results, elements, url, cost) {
+  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const lines = [`# Element trace: ${url}`, '', `${new Date().toISOString()} · ${results.length} elements · $${cost.toFixed(2)}`, '',
+    '| Element | Page | Result | Why | Where |', '|---|---|---|---|---|'];
+  for (const r of results) {
+    const e = elements.get(r.element);
+    lines.push(`| ${cell(e?.label || r.element)} \`${cell(r.element)}\` | \`${cell(e?.page)}\` | ${r.status} | ${cell(r.status === 'fail' ? r.why : r.happened)} | ${r.where?.at ? `\`${cell(r.where.at)}\` (${cell(r.where.layer)})` : ''} |`);
+  }
+  const fails = results.filter((r) => r.status === 'fail');
+  if (fails.length) lines.push('', '## Failures', '');
+  for (const r of fails) {
+    const e = elements.get(r.element);
+    lines.push(`### ${e?.label || r.element} (${r.severity || 'unrated'})`, '',
+      `- **What happened:** ${r.happened || ''}`, `- **Why:** ${r.why || 'not found'}`,
+      `- **Where:** ${r.where?.at ? `\`${r.where.at}\` (${r.where.layer || 'unknown layer'})` : 'not found'}`,
+      ...(r.evidence ? [`- **Evidence:** \`${r.evidence}\``] : []),
+      ...((e?.trace || []).length ? ['', 'Trace:', '', ...e.trace.map((h) => `${h.at && h.at === r.where?.at ? '**→** ' : '- '}${h.layer}: ${h.name}${h.at ? ` \`${h.at}\`` : ''}`)] : []), '');
+  }
+  return lines.join('\n') + '\n';
 }
 
 /**

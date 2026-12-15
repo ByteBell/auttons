@@ -106,6 +106,26 @@ function summarizeRun(dir, tail) {
     issueTitles: report ? report.issues.map((i) => `[${i.severity}] ${i.title}`) : [],
   };
 }
+/** Saved trace results plus a trace run in progress: what each element did, and which are being tested now. */
+function traceState(dir, childRunning) {
+  const saved = readJson(join(dir, 'trace-results.json'))?.results || {};
+  let evs = [];
+  try { evs = readFileSync(join(dir, 'trace-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch {}
+  const done = evs.some((e) => e.type === 'trace.done' || e.type === 'error');
+  const running = childRunning || (!done && evs.length > 0 && Date.now() - evs[evs.length - 1].t < 10 * 60_000);
+  const ended = new Set(evs.filter((e) => e.type === 'trace.end').map((e) => e.batch));
+  const pending = running ? evs.filter((e) => e.type === 'trace.start' && !ended.has(e.batch)).flatMap((e) => e.elements) : [];
+  const queued = running ? evs.filter((e) => e.type === 'trace.start').length : 0;
+  const live = {};
+  if (!done) for (const e of evs) if (e.type === 'trace.end') for (const r of e.results || []) live[r.element] = r;
+  const lastText = [...evs].reverse().find((e) => e.type === 'tool' || e.type === 'text');
+  return {
+    running, pending, queued, results: { ...saved, ...live },
+    costUsd: evs.filter((e) => e.type === 'cost').pop()?.total || 0,
+    activity: running && lastText ? (lastText.label || lastText.text || '').slice(0, 160) : '',
+  };
+}
+
 const countBy = (list = [], key) => list.reduce((m, x) => ((m[x[key]] = (m[x[key]] || 0) + 1), m), {});
 
 /**
@@ -155,6 +175,27 @@ export function startDashboard({ outDir, port = 4800 }) {
     return [202, { ok: true }];
   }
 
+  let traceChild = null;
+  /** Starts `testthrough trace --ids ...` for elements picked on the Traces view (local-search runs only). */
+  function startTraceRun(body) {
+    if (traceChild) return [409, { error: 'A trace is already running.' }];
+    if (summarizeRun(dirFor('local'), tails.local).running) return [409, { error: 'Wait for the current run to finish: it is using the app.' }];
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).filter((s) => /^[\w.:\-*/[\]$]+$/.test(s)).slice(0, 50);
+    if (!ids.length) return [400, { error: 'Pick at least one element.' }];
+    const opts = readJson(join(root, 'run-options.json')) || {};
+    const budget = Math.min(50, Math.max(1, Number(body.budget) || Math.max(2, ids.length * 0.5)));
+    const args = [CLI, 'trace', '--ids', ids.join(','), '--no-dashboard', '--fail-on', 'never', '--max-budget', String(budget)];
+    const add = (flag, v) => { if (v !== null && v !== undefined && v !== '') args.push(flag, String(v)); };
+    add('--start', opts.start); add('--url', opts.url); add('--model', opts.model); add('--browser', opts.browser);
+    const env = { ...process.env, ...(opts.credentials?.email ? { TESTTHROUGH_LOGIN_EMAIL: opts.credentials.email, TESTTHROUGH_LOGIN_PASSWORD: opts.credentials.password || '' } : {}) };
+    const logStream = createWriteStream(join(root, 'trace-cli.log'));
+    traceChild = spawn(process.execPath, args, { cwd: repoDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    traceChild.stdout.pipe(logStream);
+    traceChild.stderr.pipe(logStream);
+    traceChild.on('close', () => { traceChild = null; });
+    return [202, { ok: true, budget }];
+  }
+
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const run = RUNS[url.searchParams.get('run')] !== undefined ? url.searchParams.get('run') : 'local';
@@ -175,19 +216,20 @@ export function startDashboard({ outDir, port = 4800 }) {
     if (url.pathname === '/api/compare') {
       return json(200, Object.fromEntries(Object.keys(RUNS).map((r) => [r, summarizeRun(dirFor(r), tails[r])])));
     }
-    if (url.pathname === '/api/graph-run' && req.method === 'POST') {
+    if (url.pathname === '/api/trace') return json(200, traceState(dirFor(run), run === 'local' && !!traceChild));
+    if ((url.pathname === '/api/graph-run' || url.pathname === '/api/trace-run') && req.method === 'POST') {
       // A custom header plus a page-only nonce: other websites cannot start a paid run here.
       if (req.headers['x-testthrough-nonce'] !== nonce) return json(403, { error: 'Reload the dashboard and try again.' });
       let raw = '';
       for await (const c of req) { raw += c; if (raw.length > 10_000) return json(413, { error: 'Too large' }); }
       let body;
       try { body = JSON.parse(raw || '{}'); } catch { return json(400, { error: 'Bad request' }); }
-      const [status, out] = await startGraphRun(body);
+      const [status, out] = url.pathname === '/api/graph-run' ? await startGraphRun(body) : startTraceRun(body);
       return json(status, out);
     }
 
     // Files under a run folder: screenshots, flowmap.json, report.json, report.md. Never the MCP configs or options.
-    const m = url.pathname.match(/^\/(artifacts\/.+|flowmap\.json|report\.json|report\.md)$/);
+    const m = url.pathname.match(/^\/(artifacts\/.+|flowmap\.json|report\.json|report\.md|trace-report\.md|trace-results\.json)$/);
     if (m) {
       const base = resolve(dirFor(run));
       const file = resolve(base, decodeURIComponent(m[1]));
@@ -204,7 +246,7 @@ export function startDashboard({ outDir, port = 4800 }) {
       server.once('error', (e) => (e.code === 'EADDRINUSE' && p < port + 20 ? tryListen(p + 1) : reject(e)));
       server.listen(p, '127.0.0.1', () => resolvePromise({
         url: `http://localhost:${p}`,
-        close: () => { Object.values(tails).forEach((t) => t.close()); graphChild?.kill(); server.close(); },
+        close: () => { Object.values(tails).forEach((t) => t.close()); graphChild?.kill(); traceChild?.kill(); server.close(); },
       }));
     };
     tryListen(port);

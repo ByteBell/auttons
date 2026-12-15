@@ -9,6 +9,8 @@ const extractJson = (text, tag) => {
 };
 export const parseFlowMap = (text) => extractJson(text, MAP_TAG);
 export const parseBatchReport = (text) => extractJson(text, REPORT_TAG);
+export const TRACE_TAG = 'testthrough-trace';
+export const parseTraceReport = (text) => extractJson(text, TRACE_TAG);
 
 // ---------------------------------------------------------------- system prompts
 
@@ -35,6 +37,14 @@ const MAP_SCHEMA = `{
           "source": "web/src/components/AccountForm.tsx:88",
           "handler": "handleSave @ web/src/components/AccountForm.tsx:41",
           "api": [ { "method": "PATCH", "path": "/api/v1/users/{id}", "backend": "server/router/user.go:212" } ],
+          "trace": [                                // the path from the element down to storage, in call order
+            { "layer": "ui", "name": "Save button", "at": "web/src/components/AccountForm.tsx:88", "via": "case_file" },
+            { "layer": "handler", "name": "handleSave", "at": "web/src/components/AccountForm.tsx:41", "via": "interrogation" },
+            { "layer": "client", "name": "userClient.update", "at": "web/src/api/users.ts:17", "via": "the_receipts" },
+            { "layer": "wire", "name": "PATCH /api/v1/users/{id}", "at": "server/router/router.go:55", "via": "collateral_damage" },
+            { "layer": "server", "name": "UpdateUser", "at": "server/router/user.go:212", "via": "the_receipts" },
+            { "layer": "store", "name": "Store.UpdateUser", "at": "store/user.go:90", "via": "collateral_damage" }
+          ],
           "expected": "toast 'Saved' and the new name shows in the header"
         }
       ]
@@ -57,6 +67,7 @@ const MAP_RULES = `Rules for the map:
 - Include EVERY interactive element on every page, including header/nav/footer items, menus, modals, dropdown items and buttons that only appear after an action. Elements shared across pages (the nav bar) appear once, on the page "*".
 - Every element must belong to at least one flow. Order flows by priority: sign-up/sign-in first, then the core feature, then everything else.
 - "source", "handler" and "backend" are file:line references you actually saw. Leave a field out rather than guess.
+- "trace" follows each element that does something (calls an API, saves, navigates with data) through every layer you can confirm: ui, handler, hook (state or data hook), client (API client call), wire (the route or RPC address), server (the handler that serves it), store (the database or storage call). Leave out layers the app does not have and stop where you could not confirm the next hop. "at" is a file:line you saw; "via" is the tool that found the hop (a Plumbline tool name, or Read / Grep). Plain links and inputs need no trace.
 - Flows that need data (edit a memo) start by creating it themselves.
 - Mark a step "(external)" only when it reaches outside the app or cannot be undone by the app itself: a real payment, an email or SMS to a real address, deleting the signed-in account, an action on a third-party service. Deleting, clearing or archiving ordinary records in the app is a normal step: mark it "(deletes data)", not "(external)".`;
 
@@ -103,6 +114,12 @@ ${MAP_SCHEMA}`;
 
 // ---------------------------------------------------------------- test phase
 
+/** Testers get the trace as short "layer name @ file:line" lines: enough to find a cause, fewer tokens. */
+function compactTrace(el) {
+  if (!Array.isArray(el?.trace)) return el;
+  return { ...el, trace: el.trace.map((h) => `${h.layer || '?'} ${h.name || ''}${h.at ? ' @ ' + h.at : ''}`.trim()) };
+}
+
 export function buildTestPrompt({ url, app, flows, elements, credentials, allowDestructive, plumbline, graphOnly, notes, batch }) {
   const creds = credentials?.email
     ? `Test account: "${credentials.email}" / "${credentials.password ?? ''}". Sign in with it whenever a flow needs a signed-in user.`
@@ -116,7 +133,7 @@ Flows to test (from the code map):
 ${JSON.stringify(flows, null, 1)}
 
 Elements these flows touch (id, label, where it lives, what it calls, what should happen):
-${JSON.stringify(elements, null, 1)}
+${JSON.stringify(elements.map(compactTrace), null, 1)}
 
 How to test each flow:
 1. Navigate to its startRoute and take a browser_snapshot. Find each element by what you see (label, role); the map tells you what to look for, the snapshot tells you what is really there. An element in the map that is not on the page is a finding.
@@ -163,7 +180,63 @@ End your final message with one JSON object between <${REPORT_TAG}> and </${REPO
   ]
 }
 
+"element" is the map id of the element the issue is about: always set it when the issue comes from using one element, because the dashboard links each issue to that element's code trace.
+
 Status: "blocked" means the app or a rule stopped you (a captcha, an outside login, an "(external)" step). If you run out of turns or budget, give every flow you did not finish the status "not run", never "blocked". Always end with the report, even when you are cut short: report what you did.
 
 Severity: critical = a core flow is unusable or data is lost; major = a feature is broken but there is a workaround; minor = cosmetic or edge case. Report only what you saw in the browser.`;
+}
+
+// ---------------------------------------------------------------- trace phase: one element at a time
+
+export function buildTracePrompt({ url, app, elements, credentials, allowDestructive, plumbline, graphOnly, notes, batch }) {
+  const creds = credentials?.email
+    ? `Test account: "${credentials.email}" / "${credentials.password ?? ''}". Sign in with it whenever an element needs a signed-in user.`
+    : `No test account was given. If an element needs a signed-in user, sign up with a throwaway address such as testthrough+t${batch}-<random>@example.com, then sign in. If that is impossible, mark those elements "blocked".`;
+  const codeTools = graphOnly
+    ? 'the Plumbline tools (the_receipts for exact lines, case_file, interrogation); you have no local file tools'
+    : `Read and Grep${plumbline ? ', or the Plumbline tools (mcp__plumbline__*)' : ''}`;
+
+  return `The app is running at ${url}. Test each element below on its own, the way a user would. For every element that does not work, find out why, and where in the code it breaks.
+
+App: ${JSON.stringify(app || {})}
+
+Elements (id, label, page, what it should do, and its trace: the path through the code from the element down to storage):
+${JSON.stringify(elements.map(compactTrace), null, 1)}
+
+For each element, in order:
+1. Open its page (sign in first if it needs a signed-in user). Set up only what the element needs, e.g. create a memo before testing a memo's Delete.
+2. Use the element once: click it, type in it, pick an option. Right after, call browser_network_requests and browser_console_messages, and snapshot the page.
+3. Compare what happened with "expected". It passes if it did that.
+4. If it failed, walk its trace from the top and find the first hop that broke:
+   - No request went out: the break is in the ui, handler, hook or client hop. Read those lines.
+   - A request went out and failed (4xx/5xx) or returned wrong data: the break is in the wire, server or store hop. Read the server code.
+   - The request worked but the page did not update: the break is back in the client or the UI state.
+   Read the code at that hop with ${codeTools}, and name the exact line. "why" says in one or two plain sentences what that code does wrong. "where" is that hop: its layer and file:line. If the element has no trace, follow its handler yourself.
+5. Take browser_take_screenshot of each failure.
+
+${creds}
+
+Rules:
+- Stay on ${new URL(url).origin}.
+- Never do anything marked "(external)": no real payments, no emails or SMS to real addresses, never delete the signed-in account. Mark those elements "blocked".
+- ${allowDestructive ? 'Elements marked "(deletes data)" are allowed: this is a test environment.' : 'Use elements marked "(deletes data)" only on records you created; otherwise mark them "blocked".'}
+${notes ? `\nNotes from the user:\n${notes}\n` : ''}
+End your final message with one JSON object between <${TRACE_TAG}> and </${TRACE_TAG}> tags:
+
+{
+  "results": [
+    {
+      "element": "settings.account.save",
+      "status": "pass" | "fail" | "blocked" | "not run",
+      "severity": "critical" | "major" | "minor",       // only for "fail"
+      "happened": "what you saw when you used it",
+      "why": "the cause, in one or two plain sentences",   // only for "fail"
+      "where": { "layer": "server", "at": "server/router/user.go:214" },   // only for "fail": the hop that broke
+      "evidence": "METHOD URL -> status, console error text, or screenshot file"
+    }
+  ]
+}
+
+Give one result for every element listed. If you run out of turns or budget, mark the rest "not run" and still end with the report. Severity: critical = a core feature is unusable or data is lost; major = broken with a workaround; minor = cosmetic.`;
 }

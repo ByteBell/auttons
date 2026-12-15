@@ -26,6 +26,18 @@ Claude Code reads your UI code, works out what a user can click, then clicks thr
 3. **Check**: after each flow it reads the browser console and the network log. Any 4xx/5xx, failed request, uncaught error, dead button, blank page or 404 link is a finding.
 4. **Report**: `.testthrough/report.md` and `report.json`, with steps to reproduce, evidence, the frontend and backend source lines, and coverage (mapped elements exercised). Screenshots go in `.testthrough/artifacts/`. `--reuse-map` re-tests without mapping again.
 
+## Trace single elements: why and where it fails
+
+```sh
+npx testthrough trace "Save" "Sign in"     # elements whose label or id matches
+npx testthrough trace --failed             # everything that failed last time
+npx testthrough trace                      # every button in the map
+```
+
+`trace` uses the saved map. It tests each element on its own: it opens the page, uses the element, and checks the network and console. For each failure it walks the element's trace (UI → handler → API client → route → server → storage) to the first hop that broke. Then it reads that code and says **why** it fails and **where** (file:line). Results go to `.testthrough/trace-report.md` and build up in `trace-results.json`, newest per element.
+
+On the dashboard's Traces view, every element shows its path through the code. **Test this element** or **Trace these** (the filtered list, up to 50) start the same thing from the page.
+
 On localhost, in-app deletes are part of the test. It never makes real payments, sends real emails or deletes the signed-in account.
 
 Claude Code may only read files and drive the browser. It cannot edit your code or run shell commands.
