@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>testthrough · live</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --fg: #17191c; --muted: #6b7280; --line: #e5e7eb; --soft: #f1f3f6;
+    --accent: #2f5bd3; --pass: #1f8f4e; --fail: #c62f2f; --warn: #b7791f; --run: #2f5bd3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #171a20; --fg: #e8eaee; --muted: #9aa3af; --line: #2a2f38; --soft: #1e222a;
+      --accent: #7ea2ff; --pass: #4cc38a; --fail: #ff6b6b; --warn: #f0b354; --run: #7ea2ff; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .2px; }
+  .meta { color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); color: var(--fg); }
+  .badge.graph { border-color: var(--accent); color: var(--accent); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .live-dot.on { background: var(--pass); box-shadow: 0 0 0 0 var(--pass); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(76,195,138,.6); } 100% { box-shadow: 0 0 0 8px rgba(76,195,138,0); } }
+  .spacer { flex: 1; }
+  .steps { display: flex; gap: 4px; }
+  .step { font-size: 12px; padding: 4px 10px; border-radius: 6px; color: var(--muted); background: var(--soft); }
+  .step.active { color: #fff; background: var(--run); }
+  .step.done { color: var(--pass); }
+  .cost { min-width: 180px; font-size: 12px; color: var(--muted); }
+  .bar { height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  #banner { display: none; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); gap: 24px; align-items: center; flex-wrap: wrap; }
+  #banner.show { display: flex; }
+  #banner .big { font-size: 22px; font-weight: 650; }
+  #banner .lbl { color: var(--muted); font-size: 12px; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 380px; gap: 12px; padding: 12px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
+  section > h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .scroll { overflow: auto; min-height: 0; flex: 1; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+  .tile { background: var(--panel); padding: 10px 12px; }
+  .tile .n { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .l { font-size: 11px; color: var(--muted); }
+  .list { list-style: none; margin: 0; padding: 6px 0; }
+  .list li { padding: 4px 14px; font-size: 12.5px; }
+  .file { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file.new { color: var(--fg); }
+  details.page { border-top: 1px solid var(--line); }
+  details.page summary { padding: 6px 14px; cursor: pointer; font-family: var(--mono); font-size: 12.5px; display: flex; gap: 8px; }
+  details.page summary .c { margin-left: auto; color: var(--muted); }
+  .chips { padding: 2px 14px 10px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); }
+  .chip.hit { border-color: var(--pass); color: var(--pass); }
+  .tabs { display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tab { font-size: 12px; padding: 3px 10px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; color: var(--muted); background: none; }
+  .tab.on { border-color: var(--line); background: var(--soft); color: var(--fg); }
+  .tab .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--run); margin-left: 6px; vertical-align: middle; }
+  .feed { font-size: 13px; }
+  .ev { display: grid; grid-template-columns: 62px 42px 22px minmax(0, 1fr); gap: 6px; padding: 3px 12px; align-items: baseline; }
+  .ev:hover { background: var(--soft); }
+  .ev .ts { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .ev .ses { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  .ev .ic { text-align: center; }
+  .ev .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev.say .tx { white-space: pre-wrap; color: var(--muted); font-style: italic; }
+  .ev.sys .tx { color: var(--accent); font-weight: 550; }
+  .ev.err .tx { color: var(--fail); white-space: pre-wrap; }
+  .flow { padding: 7px 14px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
+  .flow .id { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .flow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flow .notes { grid-column: 2 / 4; color: var(--muted); font-size: 12px; }
+  .st { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .st.running { color: var(--run); border-color: var(--run); }
+  .st.pass { color: var(--pass); border-color: var(--pass); }
+  .st.fail { color: var(--fail); border-color: var(--fail); }
+  .st.blocked, .st.not-run { color: var(--warn); border-color: var(--warn); }
+  .issue { border-top: 1px solid var(--line); padding: 8px 14px; font-size: 13px; }
+  .issue summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; list-style: none; }
+  .sev { font-size: 10.5px; font-weight: 650; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; color: #fff; flex: none; }
+  .sev.critical { background: var(--fail); } .sev.major { background: var(--warn); } .sev.minor { background: var(--muted); }
+  .issue .body { margin-top: 6px; color: var(--muted); font-size: 12.5px; }
+  .issue .body b { color: var(--fg); font-weight: 550; }
+  .issue code { font-family: var(--mono); font-size: 11.5px; }
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px; }
+  .shots a { display: block; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; aspect-ratio: 16/10; background: var(--soft); }
+  .shots img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  #applog { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; padding: 8px 14px; margin: 0; color: var(--muted); max-height: 160px; overflow: auto; }
+  footer { padding: 0 12px 12px; }
+  footer details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  footer summary { padding: 8px 14px; cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 14px; }
+  a { color: var(--accent); }
+
+  .tok-big { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+  .tok-big .tile .n { font-size: 18px; }
+  table.tok { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  table.tok th, table.tok td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+  table.tok th:first-child, table.tok td:first-child { text-align: left; font-family: var(--mono); }
+  table.tok th { color: var(--muted); font-weight: 500; font-size: 11px; }
+  table.tok tr.sum td { font-weight: 650; }
+  .kind { display: grid; grid-template-columns: 120px 1fr 64px; gap: 8px; align-items: center; padding: 3px 12px; font-size: 12px; }
+  .kind .b { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; }
+  .kind .b > div { height: 100%; background: var(--accent); }
+  .kind.code .b > div { background: var(--warn); }
+  .kind .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .note { color: var(--muted); font-size: 11.5px; padding: 6px 12px 10px; }
+  .saved { margin: 8px 12px; padding: 8px 10px; border: 1px solid var(--pass); color: var(--pass); border-radius: 6px; font-size: 12.5px; }
+  .graph { padding: 10px 14px; font-size: 12.5px; }
+  .graph p { margin: 0 0 8px; }
+  .graph .status { padding: 6px 10px; border-radius: 6px; background: var(--soft); margin-bottom: 10px; }
+  .graph .status.on { color: var(--pass); border: 1px solid var(--pass); background: none; }
+  .code { position: relative; margin: 6px 0 12px; }
+  .code pre { margin: 0; padding: 10px; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }
+  .code button { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  .graph h3 { font-size: 12px; margin: 12px 0 4px; }
+
+  .runs { display: flex; gap: 2px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  .runs button { font: inherit; font-size: 12.5px; border: 0; background: none; color: var(--muted); padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+  .runs button.on { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .runs button .live { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--pass); margin-left: 6px; vertical-align: middle; }
+  .btn { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 7px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  .btn.ghost { background: none; color: var(--fg); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); padding: 0; width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog form { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  dialog h3 { margin: 0; font-size: 16px; }
+  dialog p { margin: 0; color: var(--muted); font-size: 13px; }
+  dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  dialog input { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--fg); }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+  dialog .err { color: var(--fail); font-size: 13px; min-height: 1em; }
+  #compare { display: none; padding: 12px; flex: 1; overflow: auto; }
+  body.comparing main, body.comparing footer, body.comparing #banner { display: none !important; }
+  body.comparing #compare { display: block; }
+  .cmp { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; max-width: 1100px; margin: 0 auto; }
+  .cmp table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .cmp th, .cmp td { padding: 9px 14px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+  .cmp th:first-child, .cmp td:first-child { text-align: left; color: var(--muted); }
+  .cmp thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); background: var(--soft); }
+  .cmp tr.hl td { font-weight: 650; }
+  .cmp tr.group td { background: var(--soft); font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); text-align: left; }
+  .delta.good { color: var(--pass); } .delta.bad { color: var(--fail); }
+  .cmp ul { margin: 0; padding-left: 18px; text-align: left; font-size: 12.5px; }
+  .cmp .head { padding: 14px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } section { min-height: 300px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="dot" class="live-dot"></span>testthrough</h1>
+  <div class="meta">
+    <span id="repo">waiting for a run…</span>
+    <span id="mode" class="badge" hidden></span>
+    <span id="files"></span>
+    <a id="appurl" target="_blank" rel="noopener"></a>
+  </div>
+  <div class="runs" id="runs"><button data-r="local" class="on">Local search</button><button data-r="graph">ByteBell graph</button><button data-r="compare">Compare both</button></div>
+  <div class="spacer"></div>
+  <div class="steps" id="steps">
+    <span class="step" data-p="map">1 Map</span>
+    <span class="step" data-p="app">2 Start app</span>
+    <span class="step" data-p="test">3 Test</span>
+    <span class="step" data-p="report">4 Report</span>
+  </div>
+  <div class="cost"><span id="costtxt">$0.00</span> · <span id="elapsed">0:00</span><div class="bar"><div id="costbar"></div></div></div>
+</header>
+
+<div id="banner">
+  <div><div class="big" id="b-cov">–</div><div class="lbl">elements exercised</div></div>
+  <div><div class="big" id="b-flows">–</div><div class="lbl">flows (pass / fail / blocked)</div></div>
+  <div><div class="big" id="b-issues">–</div><div class="lbl">issues (critical / major / minor)</div></div>
+  <div><div class="big" id="b-cost">–</div><div class="lbl">Claude Code cost</div></div>
+  <div class="spacer"></div>
+  <a id="l-md" href="/report.md" target="_blank">report.md</a> <a id="l-json" href="/report.json" target="_blank">report.json</a> <a id="l-map" href="/flowmap.json" target="_blank">flowmap.json</a>
+</div>
+
+<div id="compare"><div class="cmp" id="cmp"><div class="empty">Loading…</div></div></div>
+
+<dialog id="graphDlg">
+  <form method="dialog" id="graphForm">
+    <h3>Explore with the ByteBell graph</h3>
+    <p>Claude Code maps this app using only the Plumbline MCP: no Read, no Grep, no Glob. Then it tests the flows it found, and you can compare both runs.</p>
+    <label>Plumbline MCP URL <input id="g-url" required /></label>
+    <label>Plumbline MCP token <input id="g-token" type="password" autocomplete="off" required placeholder="paste your token" /></label>
+    <label>Repository name in the index <input id="g-repo" placeholder="e.g. memos" /></label>
+    <label>Budget (USD) <input id="g-budget" type="number" min="1" step="1" value="15" /></label>
+    <p>The token goes only to this local dashboard and the run it starts, sent as an Authorization header. It is not written to testthrough.config.json or shown again.</p>
+    <div class="err" id="g-err"></div>
+    <div class="row"><button type="button" class="btn ghost" id="g-cancel">Cancel</button><button type="submit" class="btn" id="g-go">Check token and start</button></div>
+  </form>
+</dialog>
+
+<main>
+  <div class="col">
+    <section style="flex: 1.2">
+      <h2>Discovery</h2>
+      <div class="tiles">
+        <div class="tile"><div class="n" id="t-read">0</div><div class="l">files read</div></div>
+        <div class="tile"><div class="n" id="t-search">0</div><div class="l">searches</div></div>
+        <div class="tile"><div class="n" id="t-graph">0</div><div class="l">graph queries</div></div>
+        <div class="tile"><div class="n" id="t-pages">–</div><div class="l">pages</div></div>
+        <div class="tile"><div class="n" id="t-els">–</div><div class="l">elements</div></div>
+        <div class="tile"><div class="n" id="t-flows">–</div><div class="l">flows</div></div>
+      </div>
+      <div class="scroll" id="disc"><ul class="list" id="files-list"></ul></div>
+    </section>
+    <section style="flex: 1">
+      <h2>Tokens <span class="spacer"></span><span id="tok-live"></span></h2>
+      <div class="tok-big">
+        <div class="tile"><div class="n" id="tok-total">0</div><div class="l">tokens processed (exact)</div></div>
+        <div class="tile"><div class="n" id="tok-code">0</div><div class="l">≈ spent reading the code</div></div>
+        <div class="tile"><div class="n" id="tok-files">0</div><div class="l">file reads</div></div>
+        <div class="tile"><div class="n" id="tok-perfile">–</div><div class="l">≈ tokens per file read</div></div>
+      </div>
+      <div class="scroll">
+        <table class="tok" id="tok-table"><thead><tr><th>Session</th><th>Fresh in</th><th>Cache write</th><th>Cache read</th><th>Output</th><th>Total</th></tr></thead><tbody></tbody></table>
+        <div id="tok-saved"></div>
+        <div id="tok-kinds" style="padding-top:6px"></div>
+        <div class="note">Totals come from Claude Code. The split by kind is estimated (about 4 characters per token, about 1,600 per screenshot). Orange bars are what it cost to understand the code: the number to compare between a local-search run and a graph run.</div>
+      </div>
+    </section>
+    <section style="flex: 0 0 auto; max-height: 46%">
+      <h2>Connect the ByteBell code graph</h2>
+      <div class="scroll graph" id="graph"><div class="empty">Loading…</div></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Live activity <span class="spacer"></span><label style="text-transform:none;letter-spacing:0;font-size:12px"><input type="checkbox" id="follow" checked /> follow</label></h2>
+    <div class="tabs" id="tabs"><button class="tab on" data-s="all">All</button></div>
+    <div class="scroll feed" id="feed"><div class="empty">Activity from every Claude Code session appears here as it happens.</div></div>
+  </section>
+
+  <div class="col">
+    <section style="flex: 1.1">
+      <h2>Flows <span class="spacer"></span><span id="flowcount"></span></h2>
+      <div class="scroll" id="flows"><div class="empty">The flows appear once the map is done.</div></div>
+    </section>
+    <section style="flex: 1">
+      <h2>Issues <span class="spacer"></span><span id="issuecount"></span></h2>
+      <div class="scroll" id="issues"><div class="empty">Issues appear as each browser session reports.</div></div>
+    </section>
+    <section style="flex: .8">
+      <h2>Screenshots</h2>
+      <div class="scroll"><div class="shots" id="shots"></div></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <details><summary>App server log</summary><pre id="applog"></pre></details>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ICONS = { read: '📄', search: '🔎', graph: '🕸', nav: '🧭', click: '👆', type: '⌨️', look: '👀', check: '🩺', shot: '📸', other: '•' };
+
+let S;
+function reset() {
+  S = { start: null, end: null, budget: null, cost: 0, sessions: new Map(), activeTab: 'all', files: [], reads: new Set(),
+        searches: 0, graph: 0, flows: new Map(), elements: new Map(), exercised: new Set(), issues: [], shots: [], phase: null, done: false };
+  $('feed').innerHTML = '<div class="empty">Activity from every Claude Code session appears here as it happens.</div>';
+  $('tabs').innerHTML = '<button class="tab on" data-s="all">All</button>';
+  $('files-list').innerHTML = ''; $('flows').innerHTML = '<div class="empty">The flows appear once the map is done.</div>';
+  $('issues').innerHTML = '<div class="empty">Issues appear as each browser session reports.</div>';
+  $('shots').innerHTML = ''; $('applog').textContent = ''; $('banner').classList.remove('show');
+  for (const id of ['t-read', 't-search', 't-graph']) $(id).textContent = '0';
+  for (const id of ['t-pages', 't-els', 't-flows']) $(id).textContent = '–';
+  document.querySelectorAll('.step').forEach((s) => s.className = 'step');
+  $('dot').className = 'live-dot';
+}
+
+const KIND = { read: 'file reads', search: 'code searches', graph: 'graph queries', look: 'page snapshots', shot: 'screenshots', check: 'console/network', act: 'browser actions', other: 'other' };
+const fmtN = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+function tokReset() { S.tok = { sessions: new Map(), kinds: {}, saved: 0 }; renderTokens(); }
+function renderTokens() {
+  const t = S.tok; let all = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+  const rows = [...t.sessions.entries()].map(([s, u]) => { for (const k in all) all[k] += u[k] || 0; return [s, u]; });
+  const tot = (u) => u.input + u.cacheWrite + u.cacheRead + u.output;
+  document.querySelector('#tok-table tbody').innerHTML = rows.map(([s, u]) => `<tr><td>${esc(s)}</td><td>${fmtN(u.input)}</td><td>${fmtN(u.cacheWrite)}</td><td>${fmtN(u.cacheRead)}</td><td>${fmtN(u.output)}</td><td>${fmtN(tot(u))}</td></tr>`).join('')
+    + (rows.length > 1 ? `<tr class="sum"><td>all</td><td>${fmtN(all.input)}</td><td>${fmtN(all.cacheWrite)}</td><td>${fmtN(all.cacheRead)}</td><td>${fmtN(all.output)}</td><td>${fmtN(tot(all))}</td></tr>` : '');
+  $('tok-total').textContent = fmtN(tot(all));
+  const code = ['read', 'search', 'graph'].reduce((n, k) => n + (t.kinds[k]?.tokens || 0), 0);
+  $('tok-code').textContent = fmtN(code);
+  const reads = t.kinds.read?.count || 0;
+  $('tok-files').textContent = reads;
+  $('tok-perfile').textContent = reads ? fmtN(Math.round((t.kinds.read.tokens) / reads)) : '–';
+  const max = Math.max(1, ...Object.values(t.kinds).map((v) => v.tokens));
+  $('tok-kinds').innerHTML = Object.entries(t.kinds).sort((a, b) => b[1].tokens - a[1].tokens).map(([k, v]) =>
+    `<div class="kind ${['read', 'search', 'graph'].includes(k) ? 'code' : ''}"><span>${esc(KIND[k] || k)} <span style="color:var(--muted)">×${v.count}</span></span><div class="b"><div style="width:${(v.tokens / max) * 100}%"></div></div><span class="v">${fmtN(v.tokens)}</span></div>`).join('');
+  $('tok-saved').innerHTML = t.saved ? `<div class="saved">Plumbline reported saving ${fmtN(t.saved)} tokens this run: file content Claude didn't have to read.</div>` : '';
+}
+function copyBtn(text) { return `<button onclick="navigator.clipboard.writeText(this.nextElementSibling.textContent);this.textContent='Copied'">Copy</button>`; }
+async function renderGraph(runInfo) {
+  let i = {}; try { i = await (await fetch('/info')).json(); } catch {}
+  INFO = i;
+  const url = (runInfo && runInfo.plumbline) || i.defaultGraphUrl;
+  const big = i.fileCount > (i.largeRepo || 2500);
+  const on = RUN === 'graph' && runInfo && runInfo.plumbline;
+  $('graph').innerHTML = `
+    <div class="status ${on ? 'on' : ''}">${on ? `This run explores the code only through the graph at <code>${esc(url)}</code>.` :
+      `This view maps with local code search.${big ? ` The repository has ${(i.fileCount || 0).toLocaleString()} files, over the ${(i.largeRepo || 2500).toLocaleString()} where local search starts missing flows.` : ''}`}</div>
+    <p><button class="btn" id="g-open" ${i.graphRunning ? 'disabled' : ''}>${i.graphRunning ? 'Graph run in progress…' : 'Explore with the graph (MCP only)'}</button></p>
+    <h3>1. Index this repository on bytebell.ai</h3>
+    ${i.repoUrl ? `<div class="code">${copyBtn()}<pre>${esc(i.repoUrl)}</pre></div>` : '<p>Add the repository by its GitHub URL.</p>'}
+    <h3>2. Click the button above, or run it from a terminal</h3>
+    <div class="code">${copyBtn()}<pre>export PLUMBLINE_MCP_URL=${esc(url)}
+export PLUMBLINE_TOKEN=&lt;your Plumbline token&gt;
+export PLUMBLINE_REPO=${esc(i.defaultRepo || '<repo name>')}
+npx testthrough run --graph-only --out graph</pre></div>
+    <h3>Or add the graph to your own Claude Code</h3>
+    <div class="code">${copyBtn()}<pre>claude mcp add --transport http bytebell ${esc(url)} --header "Authorization: Bearer $PLUMBLINE_TOKEN"</pre></div>`;
+  $('g-open').onclick = openGraphDialog;
+}
+reset();
+tokReset();
+
+function time(t) { const d = new Date(t); return d.toTimeString().slice(0, 8); }
+
+function setPhase(p) {
+  const order = ['map', 'app', 'test', 'report'];
+  S.phase = p;
+  document.querySelectorAll('.step').forEach((el) => {
+    const i = order.indexOf(el.dataset.p), j = order.indexOf(p);
+    el.className = 'step' + (i < j ? ' done' : i === j ? ' active' : '');
+  });
+}
+
+function addTab(session) {
+  if (S.sessions.has(session)) return;
+  S.sessions.set(session, { running: true });
+  const b = document.createElement('button');
+  b.className = 'tab'; b.dataset.s = session;
+  b.innerHTML = `${esc(session)}<span class="dot"></span>`;
+  $('tabs').appendChild(b);
+}
+function endTab(session) {
+  const b = document.querySelector(`.tab[data-s="${CSS.escape(session)}"] .dot`);
+  if (b) b.remove();
+}
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  S.activeTab = b.dataset.s;
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.ev').forEach((el) => { el.hidden = !(S.activeTab === 'all' || el.dataset.s === S.activeTab || el.dataset.s === '·'); });
+});
+
+function feed(t, session, cls, icon, text, title) {
+  const f = $('feed');
+  if (f.firstElementChild?.classList.contains('empty')) f.innerHTML = '';
+  const row = document.createElement('div');
+  row.className = 'ev ' + (cls || ''); row.dataset.s = session;
+  row.hidden = !(S.activeTab === 'all' || session === S.activeTab || session === '·');
+  row.innerHTML = `<span class="ts">${time(t)}</span><span class="ses">${esc(session)}</span><span class="ic">${icon}</span><span class="tx" title="${esc(title || text)}">${esc(text)}</span>`;
+  f.appendChild(row);
+  if (f.children.length > 4000) f.firstElementChild.remove();
+  if ($('follow').checked) f.scrollTop = f.scrollHeight;
+}
+
+function fileSeen(path) {
+  const short = path.replace(/^.*?\/examples\/[^/]+\//, '').replace(/^\/Users\/[^/]+\/.+?\/(?=[^/]+\/)/, '');
+  if (S.reads.has(short)) return;
+  S.reads.add(short);
+  $('t-read').textContent = S.reads.size;
+  document.querySelectorAll('#files-list .new').forEach((x) => x.classList.remove('new'));
+  const li = document.createElement('li');
+  li.className = 'file new'; li.textContent = short; li.title = path;
+  $('files-list').prepend(li);
+}
+
+function renderMap(m) {
+  $('t-pages').textContent = m.pages.length;
+  $('t-els').textContent = m.pages.reduce((n, p) => n + (p.elements || []).length, 0);
+  $('t-flows').textContent = m.flows.length;
+  for (const p of m.pages) for (const e of p.elements || []) S.elements.set(e.id, e);
+  const disc = $('disc');
+  disc.innerHTML = '<ul class="list"><li style="color:var(--muted)">Pages found in the code:</li></ul>' + m.pages.map((p) => `
+    <details class="page"><summary><span>${esc(p.route)}</span>${p.requiresAuth ? '<span title="needs sign-in">🔒</span>' : ''}<span class="c">${(p.elements || []).length}</span></summary>
+    <div class="chips">${(p.elements || []).map((e) => `<span class="chip" data-el="${esc(e.id)}" title="${esc(e.id + (e.handler ? ' → ' + e.handler : '') + (e.api || []).map((a) => '\n' + a.method + ' ' + a.path + (a.backend ? ' → ' + a.backend : '')).join(''))}">${esc(e.label || e.id)}</span>`).join('')}</div></details>`).join('')
+    + `<ul class="list"><li style="color:var(--muted)">${S.reads.size} files read to build this map.</li></ul>`;
+  $('flows').innerHTML = '';
+  for (const f of m.flows) { S.flows.set(f.id, { ...f, status: 'queued' }); }
+  renderFlows();
+}
+
+function renderFlows() {
+  const box = $('flows'); box.innerHTML = '';
+  const counts = {};
+  for (const f of S.flows.values()) {
+    counts[f.status] = (counts[f.status] || 0) + 1;
+    const d = document.createElement('div'); d.className = 'flow';
+    d.innerHTML = `<span class="id">${esc(f.id)}</span><span class="nm" title="${esc((f.steps || []).join('\n'))}">${esc(f.name)}</span><span class="st ${esc(String(f.status).replace(' ', '-'))}">${esc(f.status)}${f.batch && f.status === 'running' ? ' · ' + f.batch : ''}</span>${f.notes ? `<span class="notes">${esc(f.notes)}</span>` : ''}`;
+    box.appendChild(d);
+  }
+  $('flowcount').textContent = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · ');
+}
+
+function addIssues(list) {
+  if (!S.issues.length) $('issues').innerHTML = '';
+  const order = { critical: 0, major: 1, minor: 2 };
+  S.issues.push(...list);
+  S.issues.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
+  $('issues').innerHTML = S.issues.map((i) => `
+    <details class="issue"><summary><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><span>${esc(i.title)}</span></summary>
+    <div class="body">
+      <div><b>${esc(i.type)}</b> · ${esc(i.page || '')} ${i.flow ? '· ' + esc(i.flow) : ''}</div>
+      ${(i.stepsToReproduce || []).length ? `<ol>${i.stepsToReproduce.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+      <div><b>Expected</b> ${esc(i.expected)}</div><div><b>Actual</b> ${esc(i.actual)}</div>
+      ${i.evidence ? `<div><b>Evidence</b> <code>${esc(i.evidence)}</code></div>` : ''}
+      ${i.frontendSource ? `<div><b>Frontend</b> <code>${esc(i.frontendSource)}</code></div>` : ''}
+      ${i.backendSource ? `<div><b>Backend</b> <code>${esc(i.backendSource)}</code></div>` : ''}
+    </div></details>`).join('');
+  const c = (s) => S.issues.filter((i) => i.severity === s).length;
+  $('issuecount').textContent = `${c('critical')} / ${c('major')} / ${c('minor')}`;
+}
+
+function markExercised(ids) {
+  for (const id of ids || []) {
+    S.exercised.add(id);
+    document.querySelectorAll(`.chip[data-el="${CSS.escape(id)}"]`).forEach((c) => c.classList.add('hit'));
+  }
+}
+
+function setCost(total, budget) {
+  S.cost = total; if (budget) S.budget = budget;
+  $('costtxt').textContent = `$${total.toFixed(2)}${S.budget ? ` of $${S.budget}` : ''}`;
+  $('costbar').style.width = S.budget ? `${Math.min(100, (total / S.budget) * 100)}%` : '0';
+}
+
+function handle(e) {
+  switch (e.type) {
+    case 'reset': reset(); tokReset(); break;
+    case 'usage': S.tok.sessions.set(e.session, e.usage); renderTokens(); break;
+    case 'toolresult': { const k = S.tok.kinds[e.kind] ||= { tokens: 0, count: 0 }; k.tokens += e.tokens; k.count += e.count || 1; S.tok.saved += e.saved || 0; renderTokens(); break; }
+    case 'run.start':
+      S.start = e.t; S.budget = e.budget || null; $('dot').className = 'live-dot on';
+      $('repo').textContent = e.repo;
+      $('mode').hidden = false; $('mode').textContent = e.mode === 'plumbline' ? 'Plumbline graph' : 'local search';
+      $('mode').className = 'badge' + (e.mode === 'plumbline' ? ' graph' : '');
+      $('files').textContent = `${e.fileCount.toLocaleString()} files`;
+      setCost(0, e.budget); renderGraph(e);
+      feed(e.t, '·', 'sys', '▶', `Run started on ${e.repo} (${e.fileCount} files, ${e.mode === 'plumbline' ? 'Plumbline code graph' : 'local code search'})`);
+      break;
+    case 'phase':
+      setPhase(e.name);
+      feed(e.t, '·', 'sys', '◆', e.label);
+      break;
+    case 'session.start': addTab(e.session); break;
+    case 'session.end': if (e.usage) { S.tok.sessions.set(e.session, e.usage); renderTokens(); } endTab(e.session); feed(e.t, e.session, 'sys', '■', `session done · $${(e.costUsd || 0).toFixed(2)} · ${e.turns} turns`); break;
+    case 'tool': {
+      addTab(e.session);
+      if (e.cat === 'read' && e.path) fileSeen(e.path);
+      if (e.cat === 'search') $('t-search').textContent = ++S.searches;
+      if (e.cat === 'graph') $('t-graph').textContent = ++S.graph;
+      feed(e.t, e.session, '', ICONS[e.cat] || ICONS.other, e.label, e.detail);
+      break;
+    }
+    case 'text': addTab(e.session); feed(e.t, e.session, 'say', '💬', e.text); break;
+    case 'cost': setCost(e.total, e.budget); break;
+    case 'map.ready': renderMap(e.map); feed(e.t, '·', 'sys', '🗺', `Map ready: ${e.map.pages.length} pages, ${$('t-els').textContent} elements, ${e.map.flows.length} flows`); break;
+    case 'app.log': { const l = $('applog'); l.textContent += e.line; if (l.textContent.length > 50000) l.textContent = l.textContent.slice(-40000); l.scrollTop = l.scrollHeight; break; }
+    case 'app.ready': $('appurl').textContent = e.url; $('appurl').href = e.url; feed(e.t, '·', 'sys', '🌐', `App is up at ${e.url}`); break;
+    case 'batch.start':
+      for (const id of e.flows) { const f = S.flows.get(id); if (f) { f.status = 'running'; f.batch = e.batch; } }
+      renderFlows(); addTab(e.batch);
+      feed(e.t, e.batch, 'sys', '▶', `Testing ${e.flows.join(', ')}`);
+      break;
+    case 'batch.end':
+      for (const r of e.flows || []) { const f = S.flows.get(r.id); if (f) Object.assign(f, { status: r.status, notes: r.notes }); }
+      for (const f of S.flows.values()) if (f.batch === e.batch && f.status === 'running') f.status = 'not run';
+      renderFlows(); markExercised(e.exercised); if ((e.issues || []).length) addIssues(e.issues);
+      if (!e.ok) feed(e.t, e.batch, 'err', '⚠', e.message || 'ended without a report');
+      break;
+    case 'screenshot':
+      S.shots.push(e.path);
+      $('shots').insertAdjacentHTML('afterbegin', `<a href="/artifacts/${encodeURI(e.path)}?run=${RUN}" target="_blank" title="${esc(e.path)}"><img loading="lazy" src="/artifacts/${encodeURI(e.path)}?run=${RUN}" alt="${esc(e.path)}"></a>`);
+      break;
+    case 'error': feed(e.t, e.session || '·', 'err', '⚠', e.message); break;
+    case 'run.end': {
+      S.end = e.t; S.done = true; setPhase('report'); document.querySelector('.step[data-p="report"]').className = 'step done';
+      $('dot').className = 'live-dot';
+      const r = e.report;
+      // The merged report is the source of truth: replace per-batch issues with the de-duplicated list.
+      S.issues = []; $('issues').innerHTML = ''; addIssues(r.issues || []);
+      for (const f of r.flows || []) { const x = S.flows.get(f.id); if (x) Object.assign(x, { status: f.status, notes: f.notes }); }
+      renderFlows();
+      const n = (s) => (r.flows || []).filter((f) => f.status === s).length;
+      const c = (s) => (r.issues || []).filter((i) => i.severity === s).length;
+      $('b-cov').textContent = `${r.coverage.exercised}/${r.coverage.elements} (${r.coverage.percent}%)`;
+      $('b-flows').textContent = `${n('pass')} / ${n('fail')} / ${n('blocked') + n('not run')}`;
+      $('b-issues').textContent = `${c('critical')} / ${c('major')} / ${c('minor')}`;
+      $('b-cost').textContent = `$${(r.costUsd || 0).toFixed(2)}`;
+      $('banner').classList.add('show');
+      feed(e.t, '·', 'sys', '✔', `Run finished: ${(r.issues || []).length} issues, ${r.coverage.percent}% coverage`);
+      break;
+    }
+  }
+}
+
+setInterval(() => {
+  if (!S.start) return;
+  const s = Math.floor(((S.end || Date.now()) - S.start) / 1000);
+  $('elapsed').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}, 1000);
+
+const NONCE = '__NONCE__';
+let RUN = 'local', INFO = {}, es = null, cmpTimer = null;
+function connect(run) {
+  es?.close(); clearInterval(cmpTimer);
+  document.querySelectorAll('#runs button').forEach((b) => b.classList.toggle('on', b.dataset.r === run));
+  if (run === 'compare') { document.body.classList.add('comparing'); renderCompare(); cmpTimer = setInterval(renderCompare, 3000); return; }
+  document.body.classList.remove('comparing');
+  RUN = run;
+  for (const [id, f] of [['l-md', 'report.md'], ['l-json', 'report.json'], ['l-map', 'flowmap.json']]) $(id).href = `/${f}?run=${run}`;
+  reset(); tokReset(); renderGraph();
+  es = new EventSource(`/events?run=${run}`);
+  es.onmessage = (m) => { try { handle(JSON.parse(m.data)); } catch (err) { console.error(err, m.data); } };
+}
+$('runs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) connect(b.dataset.r); });
+
+function openGraphDialog() {
+  $('g-url').value = INFO.defaultGraphUrl || '';
+  $('g-repo').value = INFO.defaultRepo || '';
+  $('g-token').value = ''; $('g-err').textContent = '';
+  $('graphDlg').showModal(); $('g-token').focus();
+}
+$('g-cancel').onclick = () => $('graphDlg').close();
+$('graphForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('g-go').disabled = true; $('g-err').textContent = ''; $('g-go').textContent = 'Checking the token…';
+  try {
+    const r = await fetch('/api/graph-run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-testthrough-nonce': NONCE },
+      body: JSON.stringify({ url: $('g-url').value, token: $('g-token').value, repo: $('g-repo').value, budget: Number($('g-budget').value) || undefined }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Could not start');
+    $('g-token').value = '';
+    $('graphDlg').close();
+    connect('graph');
+  } catch (err) { $('g-err').textContent = err.message; }
+  finally { $('g-go').disabled = false; $('g-go').textContent = 'Check token and start'; }
+});
+
+const money = (n) => n == null ? '–' : '$' + Number(n).toFixed(2);
+const secs = (n) => n == null ? '–' : `${Math.floor(n / 60)}m ${n % 60}s`;
+function delta(a, b, lowerIsBetter, fmtFn = fmtN) {
+  if (a == null || b == null || !a) return '';
+  const pct = Math.round(((b - a) / a) * 100);
+  if (!pct) return '<span class="delta">same</span>';
+  const good = lowerIsBetter ? pct < 0 : pct > 0;
+  return `<span class="delta ${good ? 'good' : 'bad'}">${pct > 0 ? '+' : ''}${pct}%</span>`;
+}
+async function renderCompare() {
+  let d; try { d = await (await fetch('/api/compare')).json(); } catch { return; }
+  const L = d.local, G = d.graph;
+  const col = (x, f) => (x.exists ? f(x) : '–');
+  const row = (label, f, opts = {}) => {
+    const a = L.exists ? f(L, true) : null, b = G.exists ? f(G, true) : null;
+    return `<tr class="${opts.hl ? 'hl' : ''}"><td>${label}</td><td>${col(L, (x) => (opts.show || fmtN)(f(x, true)))}</td><td>${col(G, (x) => (opts.show || fmtN)(f(x, true)))}</td><td>${opts.noDelta ? '' : delta(a, b, opts.lower, opts.show)}</td></tr>`;
+  };
+  const kinds = (x, k) => x.tokens?.byKind?.[k]?.tokens || 0;
+  const status = (x) => !x.exists ? 'not run yet' : x.running ? 'running…' : 'finished';
+  $('cmp').innerHTML = `
+    <div class="head"><b>Local search vs ByteBell graph</b><span style="color:var(--muted)">Same repository (${(L.fileCount ?? G.fileCount ?? 0).toLocaleString()} files), same app, same flows prompt. The graph run has no Read/Grep/Glob.</span>
+      <span class="spacer"></span>${G.exists ? '' : '<button class="btn" onclick="openGraphDialog()">Start the graph run</button>'}</div>
+    <table>
+      <thead><tr><th></th><th>Local search · ${status(L)}</th><th>ByteBell graph · ${status(G)}</th><th>Graph vs local</th></tr></thead>
+      <tr class="group"><td colspan="4">Understanding the code</td></tr>
+      ${row('Tokens spent reading the code', (x) => x.tokens?.understanding || 0, { hl: true, lower: true })}
+      ${row('… file reads (calls)', (x) => x.tokens?.filesRead || 0, { lower: true })}
+      ${row('… file read tokens', (x) => kinds(x, 'read'), { lower: true })}
+      ${row('… search tokens', (x) => kinds(x, 'search'), { lower: true })}
+      ${row('… graph query tokens', (x) => kinds(x, 'graph'), { noDelta: true })}
+      ${row('Plumbline reported saved', (x) => x.tokens?.graphSaved || 0, { noDelta: true })}
+      ${row('Time to build the map', (x) => x.mapSeconds, { lower: true, show: secs })}
+      <tr class="group"><td colspan="4">What it found</td></tr>
+      ${row('Pages mapped', (x) => x.map?.pages)}
+      ${row('Interactive elements mapped', (x) => x.map?.elements)}
+      ${row('Flows', (x) => x.map?.flows)}
+      ${row('Coverage (elements exercised)', (x) => x.coverage?.percent, { show: (v) => v == null ? '–' : v + '%' })}
+      ${row('Flows passed', (x) => x.flows?.pass || 0)}
+      ${row('Flows failed', (x) => x.flows?.fail || 0, { noDelta: true })}
+      ${row('Flows blocked / not run', (x) => (x.flows?.blocked || 0) + (x.flows?.['not run'] || 0), { lower: true })}
+      ${row('Issues (critical + major)', (x) => (x.issues?.critical || 0) + (x.issues?.major || 0), { noDelta: true })}
+      ${row('Issues (minor)', (x) => x.issues?.minor || 0, { noDelta: true })}
+      <tr class="group"><td colspan="4">Cost</td></tr>
+      ${row('Total tokens processed', (x) => x.tokens?.total || 0, { lower: true })}
+      ${row('Claude Code cost', (x) => x.costUsd, { hl: true, lower: true, show: money })}
+      ${row('Total time', (x) => x.totalSeconds, { lower: true, show: secs })}
+      <tr class="group"><td colspan="4">Issues found</td></tr>
+      <tr><td></td><td><ul>${L.issueTitles.map((t) => `<li>${esc(t)}</li>`).join('') || '–'}</ul></td><td><ul>${G.issueTitles.map((t) => `<li>${esc(t)}</li>`).join('') || '–'}</ul></td><td></td></tr>
+    </table>`;
+}
+connect('local');
+</script>
+</body>
+</html>

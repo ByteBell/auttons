@@ -1,0 +1,27 @@
+{
+  "name": "testthrough",
+  "version": "0.1.0",
+  "description": "Claude Code reads your UI code, clicks through every flow in a real browser, and reports what is broken in the UI and the API.",
+  "type": "module",
+  "bin": {
+    "testthrough": "bin/testthrough.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "e2e",
+    "testing",
+    "playwright",
+    "claude",
+    "claude-code",
+    "qa",
+    "ai"
+  ],
+  "license": "ISC",
+  "engines": {
+    "node": ">=20"
+  }
+}
